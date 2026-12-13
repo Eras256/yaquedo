@@ -5,7 +5,7 @@ import os
 import boto3
 from botocore.exceptions import ClientError
 
-_cache: dict[str, str | None] = {}
+_cache: dict[str, str] = {}
 
 
 def _prefijo() -> str:
@@ -21,7 +21,7 @@ def obtener(ruta: str) -> str | None:
         except ClientError as e:
             if e.response["Error"]["Code"] != "ParameterNotFound":
                 raise
-            _cache[nombre] = None
+            return None
     return _cache[nombre]
 
 
