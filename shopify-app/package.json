@@ -1,0 +1,21 @@
+{
+  "name": "yaquedo-shopify-app",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "scripts": {
+    "shopify": "shopify",
+    "dev": "shopify app dev",
+    "build": "shopify app build",
+    "deploy": "shopify app deploy",
+    "info": "shopify app info",
+    "revisar": "esbuild extensions/pago-banco/src/Gracias.jsx extensions/pago-banco/src/EstadoPedido.jsx --bundle --format=esm --jsx=automatic --jsx-import-source=preact --outdir=dist/revisar --log-level=warning"
+  },
+  "workspaces": [
+    "extensions/*"
+  ],
+  "devDependencies": {
+    "@shopify/cli": "^5.2.4",
+    "esbuild": "^0.28.2"
+  }
+}

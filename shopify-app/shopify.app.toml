@@ -1,0 +1,38 @@
+# Ya Quedó: app personalizada para una sola tienda (ver README del repo).
+#
+# Antes de `shopify app deploy`:
+#   1. Pon el client_id de la app (Dev Dashboard > tu app > Settings).
+#   2. Cambia https://API_URL_DEL_STACK por la salida ApiUrl del stack de CDK
+#      (sin "/" al final). Los pasos exactos están en shopify-app/README.md.
+
+client_id = "REEMPLAZA_CON_EL_CLIENT_ID"
+name = "Ya Quedó"
+application_url = "https://API_URL_DEL_STACK/privacidad"
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
+include_config_on_deploy = true
+
+[access_scopes]
+# Solo marcar el pedido como pagado, etiquetarlo, anotar la clave de rastreo
+# y guardar el token del cobro en un metafield del pedido.
+scopes = "write_orders"
+
+[auth]
+redirect_urls = ["https://API_URL_DEL_STACK/privacidad"]
+
+[webhooks]
+api_version = "2026-10"
+
+# Las firma Shopify con el secreto de la app; las recibe backend/handlers/shopify_webhooks.py.
+[[webhooks.subscriptions]]
+topics = ["orders/create", "app/uninstalled"]
+uri = "https://API_URL_DEL_STACK/webhooks/shopify"
+
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://API_URL_DEL_STACK/webhooks/shopify"
+
+[pos]
+embedded = false
