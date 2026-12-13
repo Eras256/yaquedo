@@ -3,6 +3,7 @@
 import logging
 
 from . import datos, secretos, shopify
+from .firmas import firmar_token
 
 log = logging.getLogger()
 
@@ -26,6 +27,24 @@ def pagado(cargo: dict) -> str:
         log.exception("Shopify falló al marcar pagado el cargo %s", cargo["chargeId"])
         return "PENDIENTE"
     datos.marcar_sync(cargo["chargeId"], "OK")
+    return "OK"
+
+
+def token_pedido(cargo: dict) -> str:
+    """Escribe el token firmado del cobro en el metafield del pedido, una sola vez."""
+    if cargo.get("metafieldSync") == "OK":
+        return "OK"
+    destino = _tienda(cargo["shop"])
+    if not destino or not cargo.get("orderId"):
+        datos.marcar_campo(cargo["chargeId"], "metafieldSync", "SIN_TIENDA")
+        return "SIN_TIENDA"
+    try:
+        shopify.guardar_token(*destino, cargo["orderId"], firmar_token(cargo["chargeId"], secretos.llave_tokens()))
+    except Exception:
+        log.exception("Shopify falló al guardar el token del cargo %s", cargo["chargeId"])
+        datos.marcar_campo(cargo["chargeId"], "metafieldSync", "PENDIENTE")
+        return "PENDIENTE"
+    datos.marcar_campo(cargo["chargeId"], "metafieldSync", "OK")
     return "OK"
 
 

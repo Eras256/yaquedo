@@ -18,5 +18,7 @@ def handler(event, context):
         if estado_por_barrido(c, ahora) == "VENCIDO" and datos.marcar_vencido(c["chargeId"])
     )
     reintentos = [sincronizar.pagado(c) for c in datos.cargos_sin_sincronizar()]
-    log.info("barrido: %d vencidos, %d reintentos a Shopify (%s)", vencidos, len(reintentos), reintentos)
-    return {"vencidos": vencidos, "reintentos": len(reintentos)}
+    tokens = [sincronizar.token_pedido(c) for c in datos.cargos_sin_token()]
+    log.info("barrido: %d vencidos, %d reintentos a Shopify (%s), %d tokens (%s)",
+             vencidos, len(reintentos), reintentos, len(tokens), tokens)
+    return {"vencidos": vencidos, "reintentos": len(reintentos), "tokens": len(tokens)}

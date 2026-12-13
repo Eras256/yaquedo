@@ -4,7 +4,7 @@ import json
 import logging
 import os
 
-from yaquedo import cargos, datos, secretos
+from yaquedo import cargos, datos, secretos, sincronizar
 from yaquedo.firmas import verificar_shopify
 from yaquedo.http import cuerpo_crudo, headers, respuesta
 
@@ -27,7 +27,8 @@ def orden_creada(shop: str, pedido: dict) -> str:
     if pedido.get("currency", "MXN") != "MXN":
         return "MONEDA_NO_MXN"
     cargo = cargos.crear(shop, str(pedido["id"]), pedido["order_number"], pedido["total_price"])
-    return f"CARGO {cargo['chargeId']}"
+    token = sincronizar.token_pedido(datos.obtener_cargo(cargo["chargeId"]))
+    return f"CARGO {cargo['chargeId']} token {token}"
 
 
 def handler(event, context):

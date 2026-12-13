@@ -20,7 +20,7 @@ PEDIDO = {
 
 @pytest.fixture
 def externos(aws, monkeypatch):
-    llamadas = {"qr": [], "pagado": [], "duplicado": [], "monto": []}
+    llamadas = {"qr": [], "pagado": [], "duplicado": [], "monto": [], "token": []}
     contador = iter(range(1, 100))
 
     def crear_qr(api_key, monto, concepto, num_ref, exp, meta):
@@ -31,6 +31,7 @@ def externos(aws, monkeypatch):
     monkeypatch.setattr("yaquedo.shopify.marcar_pagado", lambda *a: llamadas["pagado"].append(a))
     monkeypatch.setattr("yaquedo.shopify.marcar_duplicado", lambda *a: llamadas["duplicado"].append(a))
     monkeypatch.setattr("yaquedo.shopify.marcar_monto_distinto", lambda *a: llamadas["monto"].append(a))
+    monkeypatch.setattr("yaquedo.shopify.guardar_token", lambda *a: llamadas["token"].append(a))
     return llamadas
 
 
@@ -161,3 +162,27 @@ def test_pay_api_por_token_firmado(externos):
     tel = pay_api.handler({"routeKey": "POST /charges/{token}/push", "pathParameters": {"token": token},
                            "body": json.dumps({"telefono": "123"})}, None)
     assert tel["statusCode"] == 400
+
+
+def test_orders_create_escribe_el_token_en_el_metafield_una_sola_vez(externos):
+    cargo = _crear_cargo()
+    token = firmas.firmar_token(cargo["chargeId"], "llave-de-tokens")
+    assert externos["token"] == [("demo.myshopify.com", "shpat_falso", "5550001", token)]
+    assert datos.obtener_cargo(cargo["chargeId"])["metafieldSync"] == "OK"
+    _shopify("orders/create", PEDIDO, webhook_id="sh2")
+    assert sweeper.handler({}, None)["tokens"] == 0
+    assert len(externos["token"]) == 1
+
+
+def test_si_shopify_falla_el_barrido_reintenta_el_metafield(externos, monkeypatch):
+    def falla(*a):
+        raise RuntimeError("Shopify caído")
+
+    monkeypatch.setattr("yaquedo.shopify.guardar_token", falla)
+    cargo = _crear_cargo()
+    assert cargo["status"] == "PENDIENTE"
+    assert datos.obtener_cargo(cargo["chargeId"])["metafieldSync"] == "PENDIENTE"
+    monkeypatch.setattr("yaquedo.shopify.guardar_token", lambda *a: externos["token"].append(a))
+    assert sweeper.handler({}, None)["tokens"] == 1
+    assert datos.obtener_cargo(cargo["chargeId"])["metafieldSync"] == "OK"
+    assert sweeper.handler({}, None)["tokens"] == 0

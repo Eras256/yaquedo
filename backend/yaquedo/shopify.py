@@ -49,6 +49,18 @@ def _etiquetar(dominio: str, token: str, gid: str, etiqueta: str) -> None:
     )
 
 
+def guardar_token(dominio: str, token: str, order_id: str, cobro_token: str) -> None:
+    """La extensión de "Gracias" lee $app.cobro_token del pedido; $app exige el token de esta misma app."""
+    graphql(
+        dominio, token,
+        "mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { field message code } } }",
+        {"m": [{
+            "ownerId": _gid(order_id), "namespace": "$app", "key": "cobro_token",
+            "type": "single_line_text_field", "value": cobro_token,
+        }]},
+    )
+
+
 def marcar_pagado(dominio: str, token: str, order_id: str, tracking_key: str) -> None:
     gid = _gid(order_id)
     graphql(

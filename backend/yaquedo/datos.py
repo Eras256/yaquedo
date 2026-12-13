@@ -155,12 +155,27 @@ def marcar_vencido(charge_id: str) -> bool:
     ))
 
 
-def marcar_sync(charge_id: str, estado: str) -> None:
+def marcar_campo(charge_id: str, campo: str, valor: str) -> None:
     charges().update_item(
         Key={"chargeId": charge_id},
-        UpdateExpression="SET shopifySync = :s",
-        ExpressionAttributeValues={":s": estado},
+        UpdateExpression="SET #c = :v",
+        ExpressionAttributeNames={"#c": campo},
+        ExpressionAttributeValues={":v": valor},
     )
+
+
+def marcar_sync(charge_id: str, estado: str) -> None:
+    marcar_campo(charge_id, "shopifySync", estado)
+
+
+def cargos_sin_token() -> list[dict]:
+    """Cargos cuyo token no llegó al metafield; incluye vencidos para que la extensión pueda renovar el QR."""
+    return [
+        c
+        for estado in ("PENDIENTE", "VENCIDO")
+        for c in charges().query(IndexName="porEstado", KeyConditionExpression=Key("status").eq(estado)).get("Items", [])
+        if c.get("metafieldSync") == "PENDIENTE"
+    ]
 
 
 def renovar_qr(charge_id: str, qr_id: str, qr_string: str, expira: int) -> bool:
