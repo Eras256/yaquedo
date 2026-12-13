@@ -1,0 +1,39 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "Pago desde la app de tu banco"
+handle = "pago-banco"
+type = "ui_extension"
+
+# Página de "Gracias" (justo después de comprar).
+[[extensions.targeting]]
+module = "./src/Gracias.jsx"
+target = "purchase.thank-you.block.render"
+
+# Página de estado del pedido: en la API 2026-10 sus targets son
+# customer-account.order-status.* (no hay purchase.order-status.*).
+[[extensions.targeting]]
+module = "./src/EstadoPedido.jsx"
+target = "customer-account.order-status.block.render"
+
+[extensions.capabilities]
+# Para el QR, el celular y el estado en vivo (consulta GET /charges/{token}).
+# Requiere la solicitud de acceso "network access" en el Dev Dashboard (se aprueba sola).
+# Sin esa aprobación, la extensión solo muestra el botón hacia /pagar/{token}.
+network_access = true
+api_access = false
+
+# Token firmado del cobro que el backend guarda en el pedido (ver README).
+[[extensions.metafields]]
+namespace = "$app"
+key = "cobro_token"
+
+[extensions.settings]
+[[extensions.settings.fields]]
+key = "api_url"
+type = "single_line_text_field"
+name = "URL de la API de Ya Quedó"
+description = "La salida ApiUrl del stack de CDK, sin «/» al final. Ejemplo: https://abc123.execute-api.mx-central-1.amazonaws.com"
+[[extensions.settings.fields.validations]]
+name = "regex"
+value = "^https://[^/]+(/.*[^/])?$"

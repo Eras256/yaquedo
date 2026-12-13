@@ -1,0 +1,303 @@
+// Interfaz del cobro, compartida por la página de "Gracias" y la de estado del pedido.
+// Usa las mismas rutas y campos que backend/handlers/pay_api.py:
+//   GET  /charges/{token}         -> {estado, monto, pedido, expiraEn, qrString?, qrSvg?}
+//   POST /charges/{token}/push    {telefono} -> {enviado: true} | {error}
+//   POST /charges/{token}/renew   -> la misma vista que GET (solo si estado = VENCIDO)
+//   GET  /pagar/{token}           página de pago (plan B, sin network_access)
+//   GET  /privacidad              aviso de privacidad
+import {useEffect, useState} from 'preact/hooks';
+
+export const NAMESPACE = '$app';
+export const KEY = 'cobro_token';
+
+const CADA_MS = 3000;
+// Dejamos de consultar a los 30 min para no quedarnos sondeando para siempre;
+// quien paga puede reanudar con un botón.
+const MAXIMO_MS = 30 * 60 * 1000;
+
+export function base(apiUrl) {
+  return (apiUrl || '').trim().replace(/\/+$/, '');
+}
+
+export function urlPagina(apiUrl, token) {
+  return `${base(apiUrl)}/pagar/${encodeURIComponent(token)}`;
+}
+
+/** Deja solo los 10 dígitos del celular; acepta +52 y el antiguo 521. */
+export function normalizarCelular(texto) {
+  let d = (texto || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('52')) d = d.slice(2);
+  else if (d.length === 13 && d.startsWith('521')) d = d.slice(3);
+  return d;
+}
+
+export function Cobro({token, apiUrl, enVivo}) {
+  if (!token || !base(apiUrl)) return null;
+  if (!enVivo) return <SoloBoton apiUrl={apiUrl} token={token} />;
+  return <CobroEnVivo apiUrl={apiUrl} token={token} />;
+}
+
+function BotonPagina({apiUrl, token, variant = 'primary', children}) {
+  return (
+    <s-button href={urlPagina(apiUrl, token)} target="_blank" variant={variant}>
+      {children}
+    </s-button>
+  );
+}
+
+// Plan B: sin network_access solo enlazamos a la página que sirve el backend.
+function SoloBoton({apiUrl, token}) {
+  return (
+    <s-stack gap="base">
+      <s-heading>Falta tu pago</s-heading>
+      <s-paragraph>
+        Para terminar tu compra, paga desde la app de tu banco. Te llevamos a una página con el
+        código QR y el estado de tu pago.
+      </s-paragraph>
+      <BotonPagina apiUrl={apiUrl} token={token}>
+        Pagar con la app de tu banco
+      </BotonPagina>
+    </s-stack>
+  );
+}
+
+function CobroEnVivo({apiUrl, token}) {
+  const api = `${base(apiUrl)}/charges/${encodeURIComponent(token)}`;
+  const [cargo, setCargo] = useState(null);
+  const [falla, setFalla] = useState(null); // null | 'red' | 'noEncontrado'
+  const [pausado, setPausado] = useState(false);
+  const [ronda, setRonda] = useState(0);
+
+  useEffect(() => {
+    let activo = true;
+    let timer;
+    const inicio = Date.now();
+    setPausado(false);
+
+    async function consultar() {
+      try {
+        const r = await fetch(api);
+        if (!activo) return;
+        if (r.status === 404) {
+          setFalla('noEncontrado');
+          return;
+        }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const c = await r.json();
+        if (!activo) return;
+        setCargo(c);
+        setFalla(null);
+        if (c.estado === 'PAGADO') return;
+      } catch (e) {
+        if (!activo) return;
+        setFalla('red');
+      }
+      if (Date.now() - inicio < MAXIMO_MS) timer = setTimeout(consultar, CADA_MS);
+      else setPausado(true);
+    }
+
+    consultar();
+    return () => {
+      activo = false;
+      clearTimeout(timer);
+    };
+  }, [api, ronda]);
+
+  if (falla === 'noEncontrado') return null;
+
+  if (!cargo) {
+    if (falla === 'red') {
+      return (
+        <s-stack gap="base">
+          <s-banner tone="warning" heading="No pudimos cargar tu cobro aquí">
+            <s-paragraph>Puedes pagar desde otra página, con el mismo código QR.</s-paragraph>
+          </s-banner>
+          <BotonPagina apiUrl={apiUrl} token={token}>
+            Pagar con la app de tu banco
+          </BotonPagina>
+        </s-stack>
+      );
+    }
+    return (
+      <s-stack gap="base" direction="inline" alignItems="center">
+        <s-spinner accessibilityLabel="Cargando" />
+        <s-text>Cargando tu cobro…</s-text>
+      </s-stack>
+    );
+  }
+
+  return (
+    <s-stack gap="base">
+      <Estado
+        cargo={cargo}
+        api={api}
+        onCargo={(c) => {
+          setCargo(c);
+          setRonda((n) => n + 1);
+        }}
+      />
+      {falla === 'red' && cargo.estado !== 'PAGADO' && (
+        <s-text tone="warning">Se perdió la conexión. Reintentando…</s-text>
+      )}
+      {pausado && cargo.estado !== 'PAGADO' && (
+        <s-button variant="secondary" onClick={() => setRonda((n) => n + 1)}>
+          Revisar mi pago de nuevo
+        </s-button>
+      )}
+      {cargo.estado !== 'PAGADO' && (
+        <s-stack gap="small-200">
+          <s-text type="small">¿Prefieres pagar en otra página?</s-text>
+          <BotonPagina apiUrl={apiUrl} token={token} variant="secondary">
+            Abrir la página de pago
+          </BotonPagina>
+        </s-stack>
+      )}
+      <s-link href={`${base(apiUrl)}/privacidad`} target="_blank">
+        Aviso de privacidad
+      </s-link>
+    </s-stack>
+  );
+}
+
+function Estado({cargo, api, onCargo}) {
+  const monto = `$${cargo.monto} MXN`;
+  const pedido = cargo.pedido ? ` del pedido ${cargo.pedido}` : '';
+
+  if (cargo.estado === 'PAGADO') {
+    return (
+      <s-banner tone="success" heading="¡Pago recibido! Ya quedó.">
+        <s-paragraph>
+          La tienda ya tiene tu pago de {monto}
+          {pedido}. No tienes que hacer nada más.
+        </s-paragraph>
+      </s-banner>
+    );
+  }
+
+  if (cargo.estado === 'VENCIDO') return <Vencido monto={monto} api={api} onCargo={onCargo} />;
+
+  if (cargo.estado === 'PENDIENTE') {
+    return <Pendiente cargo={cargo} monto={monto} pedido={pedido} api={api} />;
+  }
+
+  // MONTO_DISTINTO u otro estado: que nadie pague dos veces.
+  return (
+    <s-banner tone="info" heading="Estamos revisando tu pago">
+      <s-paragraph>
+        Si ya pagaste, no vuelvas a pagar. La tienda revisará tu pago y te contactará si hace falta.
+      </s-paragraph>
+    </s-banner>
+  );
+}
+
+function Pendiente({cargo, monto, pedido, api}) {
+  const minutos = Math.max(1, Math.ceil((cargo.expiraEn || 0) / 60));
+  return (
+    <s-stack gap="base">
+      <s-heading>
+        Paga {monto}
+        {pedido} desde la app de tu banco
+      </s-heading>
+      <s-ordered-list>
+        <s-list-item>Abre la app de tu banco y elige pagar con código QR.</s-list-item>
+        <s-list-item>Escanea este código y confirma el pago.</s-list-item>
+      </s-ordered-list>
+      {cargo.qrString && (
+        <s-qr-code content={cargo.qrString} accessibilityLabel={`Código QR para pagar ${monto}`} />
+      )}
+      <s-text>
+        Esperando tu pago… El código vence en {minutos} {minutos === 1 ? 'minuto' : 'minutos'}. Esta
+        sección se actualiza sola.
+      </s-text>
+      <s-divider />
+      <Celular api={api} />
+    </s-stack>
+  );
+}
+
+function Celular({api}) {
+  const [telefono, setTelefono] = useState('');
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState(null); // {tono, texto}
+  const [enviando, setEnviando] = useState(false);
+
+  async function enviar() {
+    const digitos = normalizarCelular(telefono);
+    if (digitos.length !== 10) {
+      setError('Escribe los 10 dígitos de tu celular.');
+      return;
+    }
+    setError('');
+    setAviso(null);
+    setEnviando(true);
+    try {
+      const r = await fetch(`${api}/push`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({telefono: digitos}),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setAviso({tono: 'success', texto: 'Listo. Abre la app de tu banco para aceptar el cobro.'});
+      } else {
+        setAviso({tono: 'critical', texto: j.error || 'No se pudo enviar el cobro. Intenta de nuevo.'});
+      }
+    } catch (e) {
+      setAviso({tono: 'critical', texto: 'No se pudo enviar el cobro. Revisa tu conexión.'});
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <s-stack gap="base">
+      <s-text>¿Estás en tu celular? Te mandamos el cobro a la app de tu banco.</s-text>
+      <s-text-field
+        label="Tu celular (10 dígitos)"
+        autocomplete="tel-national"
+        maxLength={16}
+        value={telefono}
+        error={error}
+        onInput={(e) => setTelefono(e.currentTarget.value)}
+      />
+      <s-button variant="primary" loading={enviando} onClick={enviar}>
+        Mandar el cobro a mi celular
+      </s-button>
+      {aviso && <s-text tone={aviso.tono}>{aviso.texto}</s-text>}
+      <s-text type="small">Usamos tu número solo para este cobro y no lo guardamos.</s-text>
+    </s-stack>
+  );
+}
+
+function Vencido({monto, api, onCargo}) {
+  const [generando, setGenerando] = useState(false);
+  const [error, setError] = useState('');
+
+  async function renovar() {
+    setGenerando(true);
+    setError('');
+    try {
+      const r = await fetch(`${api}/renew`, {method: 'POST'});
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) onCargo(j);
+      else if (r.status === 409) onCargo(null);
+      else setError(j.error || 'No pudimos generar un QR nuevo. Intenta de nuevo.');
+    } catch (e) {
+      setError('No pudimos generar un QR nuevo. Revisa tu conexión.');
+    } finally {
+      setGenerando(false);
+    }
+  }
+
+  return (
+    <s-stack gap="base">
+      <s-banner tone="warning" heading="El código QR venció">
+        <s-paragraph>Genera uno nuevo para pagar {monto} desde la app de tu banco.</s-paragraph>
+      </s-banner>
+      <s-button variant="primary" loading={generando} onClick={renovar}>
+        Generar un QR nuevo
+      </s-button>
+      {error && <s-text tone="critical">{error}</s-text>}
+    </s-stack>
+  );
+}
