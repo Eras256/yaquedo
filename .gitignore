@@ -1,0 +1,29 @@
+# Secretos
+.env
+.env.*
+!.env.example
+*.pem
+
+# CDK
+cdk.out/
+cdk.context.json
+
+# Node / Shopify CLI
+node_modules/
+.shopify/
+dist/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
