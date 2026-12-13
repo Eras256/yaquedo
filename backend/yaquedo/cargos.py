@@ -31,6 +31,7 @@ def crear(shop: str, order_id: str, numero_pedido: int, monto, ahora: int | None
         "concept": concepto(f"Pedido {numero_pedido}"),
         "amount": centavos(monto),
         "status": "PENDIENTE",
+        "metafieldSync": "PENDIENTE",
         "creado": ahora,
     }
     qr = pey.crear_qr(api_key, cargo["amount"], cargo["concept"], cargo["numRef"], VIGENCIA_QR, metadata(cargo))
