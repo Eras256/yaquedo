@@ -1,0 +1,76 @@
+"""Admin GraphQL de Shopify: marcar pagado, etiquetas y nota."""
+
+import json
+import os
+import urllib.request
+
+
+def _version() -> str:
+    return os.environ.get("SHOPIFY_API_VERSION", "2026-10")
+
+
+def graphql(dominio: str, token: str, query: str, variables: dict) -> dict:
+    req = urllib.request.Request(
+        f"https://{dominio}/admin/api/{_version()}/graphql.json",
+        data=json.dumps({"query": query, "variables": variables}).encode(),
+        method="POST",
+        headers={"X-Shopify-Access-Token": token, "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=15) as r:
+        respuesta = json.loads(r.read().decode())
+    if respuesta.get("errors"):
+        raise RuntimeError(f"Shopify: {respuesta['errors']}")
+    for nombre, valor in (respuesta.get("data") or {}).items():
+        if isinstance(valor, dict) and valor.get("userErrors"):
+            raise RuntimeError(f"Shopify {nombre}: {valor['userErrors']}")
+    return respuesta["data"]
+
+
+def _gid(order_id: str) -> str:
+    return order_id if order_id.startswith("gid://") else f"gid://shopify/Order/{order_id}"
+
+
+def _agregar_nota(dominio: str, token: str, gid: str, linea: str) -> None:
+    actual = graphql(dominio, token, "query($id: ID!) { order(id: $id) { note } }", {"id": gid})
+    nota = ((actual.get("order") or {}).get("note") or "").strip()
+    nota = f"{nota}\n{linea}".strip()
+    graphql(
+        dominio, token,
+        "mutation($input: OrderInput!) { orderUpdate(input: $input) { userErrors { field message } } }",
+        {"input": {"id": gid, "note": nota}},
+    )
+
+
+def _etiquetar(dominio: str, token: str, gid: str, etiqueta: str) -> None:
+    graphql(
+        dominio, token,
+        "mutation($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { userErrors { field message } } }",
+        {"id": gid, "tags": [etiqueta]},
+    )
+
+
+def marcar_pagado(dominio: str, token: str, order_id: str, tracking_key: str) -> None:
+    gid = _gid(order_id)
+    graphql(
+        dominio, token,
+        "mutation($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { userErrors { field message } } }",
+        {"input": {"id": gid}},
+    )
+    _etiquetar(dominio, token, gid, "codi-pagado")
+    _agregar_nota(dominio, token, gid, f"Pagado con CoDi. Clave de rastreo: {tracking_key or 'sin dato'}")
+
+
+def marcar_duplicado(dominio: str, token: str, order_id: str, transaction_id: str, tracking_key: str) -> None:
+    gid = _gid(order_id)
+    _etiquetar(dominio, token, gid, "codi-pago-duplicado")
+    _agregar_nota(
+        dominio, token, gid,
+        f"Pago CoDi DUPLICADO (transacción {transaction_id}, rastreo {tracking_key or 'sin dato'}). "
+        "Devolver por SPEI al cliente.",
+    )
+
+
+def marcar_monto_distinto(dominio: str, token: str, order_id: str, monto, tracking_key: str) -> None:
+    gid = _gid(order_id)
+    _etiquetar(dominio, token, gid, "codi-monto-distinto")
+    _agregar_nota(dominio, token, gid, f"Pago CoDi por monto distinto: {monto} (rastreo {tracking_key or 'sin dato'}).")

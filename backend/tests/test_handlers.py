@@ -1,0 +1,163 @@
+import base64
+import hashlib
+import hmac
+import json
+from datetime import datetime, timezone
+
+import boto3
+import pytest
+from standardwebhooks.webhooks import Webhook
+
+from conftest import SECRETO_PEY, SECRETO_SHOPIFY
+from handlers import pay_api, pey_webhook, shopify_webhooks, sweeper
+from yaquedo import datos, firmas
+
+PEDIDO = {
+    "id": 5550001, "order_number": 1001, "total_price": "0.01", "currency": "MXN",
+    "payment_gateway_names": ["Paga desde la app de tu banco (CoDi)"],
+}
+
+
+@pytest.fixture
+def externos(aws, monkeypatch):
+    llamadas = {"qr": [], "pagado": [], "duplicado": [], "monto": []}
+    contador = iter(range(1, 100))
+
+    def crear_qr(api_key, monto, concepto, num_ref, exp, meta):
+        llamadas["qr"].append({"monto": monto, "concepto": concepto, "numRef": num_ref, "exp": exp, "meta": meta})
+        return {"id": f"qr{next(contador)}", "qrString": "codi-qr-string"}
+
+    monkeypatch.setattr("yaquedo.pey.crear_qr", crear_qr)
+    monkeypatch.setattr("yaquedo.shopify.marcar_pagado", lambda *a: llamadas["pagado"].append(a))
+    monkeypatch.setattr("yaquedo.shopify.marcar_duplicado", lambda *a: llamadas["duplicado"].append(a))
+    monkeypatch.setattr("yaquedo.shopify.marcar_monto_distinto", lambda *a: llamadas["monto"].append(a))
+    return llamadas
+
+
+def _shopify(tema, payload, webhook_id="sh1", secreto=SECRETO_SHOPIFY):
+    cuerpo = json.dumps(payload)
+    firma = base64.b64encode(hmac.new(secreto.encode(), cuerpo.encode(), hashlib.sha256).digest()).decode()
+    return shopify_webhooks.handler({"body": cuerpo, "headers": {
+        "X-Shopify-Hmac-Sha256": firma, "X-Shopify-Topic": tema,
+        "X-Shopify-Shop-Domain": "demo.myshopify.com", "X-Shopify-Webhook-Id": webhook_id,
+    }}, None)
+
+
+def _pey(cargo, txn="t1", monto=0.01, msg_id="msg1", secreto=SECRETO_PEY, shop="demo"):
+    cuerpo = json.dumps({"type": "codi.qr.payment_received", "data": {
+        "amount": monto, "codiQrId": cargo["codiQrId"], "transactionId": txn, "numRef": cargo["numRef"],
+        "concept": "Pedido1001", "datePaid": "2026-12-13T19:00:00Z",
+        "metadata": {"externalMetadata": {"shop": "demo", "orderId": cargo["orderId"], "chargeId": cargo["chargeId"]},
+                     "trackingKey": f"RASTREO-{txn}"},
+    }})
+    ahora = datetime.now(tz=timezone.utc)
+    return pey_webhook.handler({"pathParameters": {"shopId": shop}, "body": cuerpo, "headers": {
+        "webhook-id": msg_id, "webhook-timestamp": str(int(ahora.timestamp())),
+        "webhook-signature": Webhook(secreto).sign(msg_id, ahora, cuerpo),
+    }}, None)
+
+
+def _resultado(r):
+    return json.loads(r["body"]).get("resultado")
+
+
+def _crear_cargo():
+    assert _shopify("orders/create", PEDIDO)["statusCode"] == 200
+    return datos.cargo_por_pedido("demo", "5550001")
+
+
+def test_orders_create_crea_cargo_con_num_ref_y_concepto_limpio(externos):
+    cargo = _crear_cargo()
+    assert cargo["status"] == "PENDIENTE" and cargo["numRef"] == "1001"
+    qr = externos["qr"][0]
+    assert qr["concepto"] == "Pedido 1001" and qr["numRef"] == "1001" and qr["exp"] == 900
+    assert qr["meta"] == {"shop": "demo", "orderId": "5550001", "chargeId": cargo["chargeId"]}
+
+
+def test_orders_create_repetido_u_otro_metodo_no_crea_otro_qr(externos):
+    _crear_cargo()
+    assert _resultado(_shopify("orders/create", PEDIDO)) == "REPETIDO"
+    _shopify("orders/create", PEDIDO, webhook_id="sh2")
+    assert len(externos["qr"]) == 1
+    otro = PEDIDO | {"id": 2, "payment_gateway_names": ["shopify_payments"]}
+    assert _resultado(_shopify("orders/create", otro, webhook_id="sh3")) == "OTRO_METODO"
+
+
+def test_hmac_shopify_invalido(externos):
+    assert _shopify("orders/create", PEDIDO, secreto="otro")["statusCode"] == 401
+
+
+def test_pagado_y_reenvio_del_mismo_webhook(externos):
+    cargo = _crear_cargo()
+    assert _resultado(_pey(cargo)) == "PAGADO"
+    assert _resultado(_pey(cargo)) == "REPETIDO"
+    final = datos.obtener_cargo(cargo["chargeId"])
+    assert final["status"] == "PAGADO" and final["trackingKey"] == "RASTREO-t1" and final["shopifySync"] == "OK"
+    assert len(externos["pagado"]) == 1
+    evento = boto3.resource("dynamodb").Table("webhook_events").get_item(Key={"webhookId": "msg1"})["Item"]
+    assert evento["resultado"] == "PAGADO" and evento["shop"] == "demo"
+
+
+def test_segundo_pago_al_mismo_qr_es_duplicado_y_no_marca_dos_veces(externos):
+    cargo = _crear_cargo()
+    _pey(cargo, txn="t1", msg_id="m1")
+    assert _resultado(_pey(cargo, txn="t2", msg_id="m2")) == "DUPLICADO"
+    assert _resultado(_pey(cargo, txn="t2", msg_id="m3")) == "YA_PROCESADO"
+    assert len(externos["pagado"]) == 1 and len(externos["duplicado"]) == 1
+    assert datos.obtener_cargo(cargo["chargeId"])["pagosDuplicados"] == {"t2"}
+
+
+def test_monto_distinto_no_marca_pagado(externos):
+    cargo = _crear_cargo()
+    assert _resultado(_pey(cargo, monto=0.02)) == "MONTO_DISTINTO"
+    assert datos.obtener_cargo(cargo["chargeId"])["status"] == "MONTO_DISTINTO"
+    assert externos["pagado"] == [] and len(externos["monto"]) == 1
+
+
+def test_firma_invalida_y_tienda_desconocida(externos):
+    cargo = _crear_cargo()
+    otro = "whsec_" + base64.b64encode(b"otro-secreto-de-prueba-32-bytes!").decode()
+    assert _pey(cargo, secreto=otro)["statusCode"] == 401
+    assert _pey(cargo, shop="nadie")["statusCode"] == 404
+    assert datos.obtener_cargo(cargo["chargeId"])["status"] == "PENDIENTE"
+
+
+def test_si_shopify_falla_el_barrido_reintenta(externos, monkeypatch):
+    cargo = _crear_cargo()
+
+    def falla(*a):
+        raise RuntimeError("Shopify caído")
+
+    monkeypatch.setattr("yaquedo.shopify.marcar_pagado", falla)
+    assert _resultado(_pey(cargo)) == "PAGADO"
+    assert datos.obtener_cargo(cargo["chargeId"])["shopifySync"] == "PENDIENTE"
+    monkeypatch.setattr("yaquedo.shopify.marcar_pagado", lambda *a: externos["pagado"].append(a))
+    assert sweeper.handler({}, None)["reintentos"] == 1
+    assert datos.obtener_cargo(cargo["chargeId"])["shopifySync"] == "OK"
+
+
+def test_barrido_vence_cargos_sin_pago_y_el_qr_se_renueva(externos, monkeypatch):
+    cargo = _crear_cargo()
+    monkeypatch.setattr("time.time", lambda: float(cargo["expiresAt"]) + 1)
+    assert sweeper.handler({}, None)["vencidos"] == 1
+    assert datos.obtener_cargo(cargo["chargeId"])["status"] == "VENCIDO"
+
+    token = firmas.firmar_token(cargo["chargeId"], "llave-de-tokens")
+    r = pay_api.handler({"routeKey": "POST /charges/{token}/renew", "pathParameters": {"token": token}}, None)
+    assert r["statusCode"] == 200 and json.loads(r["body"])["estado"] == "PENDIENTE"
+    assert datos.obtener_cargo(cargo["chargeId"])["codiQrIds"] == {"qr1", "qr2"}
+
+
+def test_pay_api_por_token_firmado(externos):
+    cargo = _crear_cargo()
+    token = firmas.firmar_token(cargo["chargeId"], "llave-de-tokens")
+    r = pay_api.handler({"routeKey": "GET /charges/{token}", "pathParameters": {"token": token}}, None)
+    vista = json.loads(r["body"])
+    assert vista["estado"] == "PENDIENTE" and vista["qrSvg"].startswith("data:image/svg+xml")
+    malo = pay_api.handler({"routeKey": "GET /charges/{token}", "pathParameters": {"token": cargo["chargeId"]}}, None)
+    assert malo["statusCode"] == 404
+    pagina = pay_api.handler({"routeKey": "GET /pagar/{token}", "pathParameters": {"token": token}}, None)
+    assert "Paga desde la app de tu banco" in pagina["body"]
+    tel = pay_api.handler({"routeKey": "POST /charges/{token}/push", "pathParameters": {"token": token},
+                           "body": json.dumps({"telefono": "123"})}, None)
+    assert tel["statusCode"] == 400
