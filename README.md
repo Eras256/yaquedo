@@ -18,4 +18,10 @@ Proyecto para el Shopify Bounty del Hackatón México. Usa la API de pey para ge
 - Ninguna llave (pey, secreto del webhook, Shopify, AWS) va en el repo. Viven en SSM Parameter Store como `SecureString`.
 - El código nunca llama a `POST /bank-account`: no registra CLABEs.
 
+## Una sola tienda (y cómo sería para varias)
+
+Para el hackatón, Ya Quedó se instala como **app personalizada en una sola tienda**: no se publica en el App Store, porque Shopify no permite ahí apps que cobren fuera de su checkout. El token de admin de la tienda (`write_orders`) se guarda a mano en SSM (`/yaquedo/shops/<tienda>/shopify_token`).
+
+Para varias tiendas, se agregaría una Lambda `shopify_auth` con el flujo OAuth de Shopify y un `state` contra CSRF. Al instalar, guardaría el token de cada tienda en SSM y su registro en la tabla `shops`. El resto ya funciona por tienda: cada una tiene su API key de pey, su secreto de webhook y su URL `/webhooks/pey/<tienda>`.
+
 Instrucciones de despliegue y prueba: en construcción.
