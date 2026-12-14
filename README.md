@@ -1,5 +1,7 @@
 # Ya Quedó
 
+[![Pruebas](https://github.com/yaquedo-mx/yaquedo/actions/workflows/pruebas.yml/badge.svg)](https://github.com/yaquedo-mx/yaquedo/actions/workflows/pruebas.yml)
+
 Tu tienda de Shopify cobra con la app del banco de tu cliente (CoDi), sin comisión, y el pedido se marca como pagado solo.
 
 **¿Eres revisor del Hackatón México?** Empieza en [Para revisores](#para-revisores): cómo probarlo en 3 minutos, el pago real que ya hicimos y dónde está cada requisito en el código.

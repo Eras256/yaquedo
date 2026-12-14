@@ -5,6 +5,7 @@
 4. Reintenta en Shopify lo que falló (marcar pagado y el token del pedido)."""
 
 import logging
+import os
 import time
 
 from handlers.pey_webhook import procesar
@@ -46,6 +47,22 @@ def _rescatar(ahora: int) -> list[str]:
     return resultados
 
 
+def _sin_pago(ahora: int) -> list[str]:
+    """Pedidos que pasaron el plazo sin pagar: etiqueta y nota; cancelar solo si la tienda lo prendió.
+    Va después del rescate, así que un pago perdido se encuentra antes de llamar "sin pago" al pedido."""
+    horas = int(os.environ.get("PLAZO_PAGO_HORAS", "48"))
+    cancelar = os.environ.get("CANCELAR_SIN_PAGO", "false").lower() == "true"
+    hechos = []
+    for c in datos.cargos_pendientes() + datos.cargos_vencidos():
+        if int(c.get("creado", 0)) + horas * 3600 > ahora or not datos.marcar_sin_pago(c["chargeId"], ahora):
+            continue
+        if sincronizar.sin_pago(c, horas, cancelar):
+            hechos.append(c["chargeId"])
+        else:
+            datos.desmarcar_sin_pago(c["chargeId"])
+    return hechos
+
+
 def handler(event, context):
     ahora = int(time.time())
     tokens_shopify = _renovar_tokens(ahora)
@@ -56,7 +73,8 @@ def handler(event, context):
     )
     reintentos = [sincronizar.pagado(c) for c in datos.cargos_sin_sincronizar()]
     tokens = [sincronizar.token_pedido(c) for c in datos.cargos_sin_token()]
+    sin_pago = _sin_pago(ahora)
     log.info("barrido: %d tokens de Shopify renovados, rescate %s, %d vencidos, %d reintentos a Shopify (%s), "
              "%d tokens (%s)", tokens_shopify, rescatados, vencidos, len(reintentos), reintentos, len(tokens), tokens)
     return {"vencidos": vencidos, "reintentos": len(reintentos), "tokens": len(tokens),
-            "rescatados": len(rescatados), "tokensShopify": tokens_shopify}
+            "rescatados": len(rescatados), "tokensShopify": tokens_shopify, "sinPago": len(sin_pago)}

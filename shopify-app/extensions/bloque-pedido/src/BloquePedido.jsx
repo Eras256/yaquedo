@@ -127,6 +127,15 @@ function Bloque() {
           </s-stack>
         )}
 
+        {datos.sinPagoDesde && ['PENDIENTE', 'VENCIDO'].includes(datos.estado) && (
+          <s-banner tone="warning" heading="Pasó el plazo sin pago">
+            <s-paragraph>
+              Lo etiquetamos codi-sin-pago. El cobro sigue abierto: si el cliente paga, se marca solo. Mándale el
+              link o cancela el pedido para liberar el inventario.
+            </s-paragraph>
+          </s-banner>
+        )}
+
         {datos.pedidoCancelado && datos.estado === 'PAGADO' && (
           <s-banner tone="info" heading="Este pedido se canceló después de pagarse">
             <s-paragraph>Devuelve el pago desde Shopify o por transferencia, como hagas tus reembolsos.</s-paragraph>

@@ -50,6 +50,11 @@ class YaQuedoStack(Stack):
             "TABLA_EVENTOS": eventos.table_name,
             "SSM_PREFIX": SSM_PREFIX,
             "METODO_PAGO": "codi",
+            # Plazo de pago: a las N horas sin pago el pedido se etiqueta codi-sin-pago.
+            # Cancelarlo y regresar el inventario es opcional y va apagado: cdk deploy -c cancelarSinPago=true
+            "PLAZO_PAGO_HORAS": str(self.node.try_get_context("plazoPagoHoras") or 48),
+            "CANCELAR_SIN_PAGO": "true" if str(self.node.try_get_context("cancelarSinPago")).lower() == "true"
+            else "false",
         }
         leer_secretos = iam.PolicyStatement(
             actions=["ssm:GetParameter"],

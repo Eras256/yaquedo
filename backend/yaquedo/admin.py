@@ -86,6 +86,7 @@ def vista(cargo: dict, api_url: str) -> dict:
         "pagosMontoDistinto": [_pago(api_key, t) for t in distintos] if api_key else [],
         "pagosPedidoCancelado": [_pago(api_key, t) for t in cancelados] if api_key else [],
         "pedidoCancelado": bool(cargo.get("pedidoCancelado")),
+        "sinPagoDesde": cargo.get("sinPago"),
         "pago": principal,
         "linkDePago": link,
         "compartir": _compartir(cargo, link) if link else None,
