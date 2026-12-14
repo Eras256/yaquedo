@@ -16,7 +16,7 @@ import time
 
 import segno
 
-from yaquedo import cargos, datos, secretos
+from yaquedo import cargos, datos, rescate, secretos
 from yaquedo.firmas import FirmaInvalida, firmar_token, leer_token
 from yaquedo.http import html, respuesta
 from yaquedo.pey import ErrorPey
@@ -48,6 +48,34 @@ def _cargo_por_pedido(event: dict) -> dict | None:
     return cargo
 
 
+ESPERA_CONSULTA = 20     # segundos antes de preguntarle a pey, y entre consultas
+PUSH_CADA = 60
+PUSH_MAXIMO = 3
+RENOVACIONES_MAXIMO = 10
+
+
+def _verificar_con_pey(cargo: dict, ahora: int, cada: int = ESPERA_CONSULTA) -> dict:
+    """Si el webhook se perdió o tarda, el cliente no espera al barrido: mientras su página
+    consulta el cobro, le preguntamos a pey por sus QR y cobros al celular (como mucho cada 20 s)."""
+    if cargo["status"] not in ("PENDIENTE", "VENCIDO") or ahora - int(cargo.get("creado", 0)) < ESPERA_CONSULTA:
+        return cargo
+    if not datos.reservar_consulta(cargo["chargeId"], ahora, cada):
+        return cargo
+    api_key = secretos.pey_api_key(cargo["shop"])
+    if not api_key:
+        return cargo
+    try:
+        payloads = rescate.del_cobro(cargo, api_key)
+    except Exception:
+        log.exception("no se pudo consultar a pey el cobro %s", cargo["chargeId"])
+        return cargo
+    from handlers.pey_webhook import procesar
+    for payload in payloads:
+        r = procesar(cargo["shop"], payload)
+        log.info("consulta en vivo %s transacción %s -> %s", cargo["chargeId"], payload["data"]["transactionId"], r.value)
+    return datos.obtener_cargo(cargo["chargeId"]) if payloads else cargo
+
+
 def _estado(cargo: dict, ahora: int) -> str:
     if cargo["status"] == "PENDIENTE" and ahora >= int(cargo["expiresAt"]):
         return "VENCIDO"
@@ -61,6 +89,8 @@ def _vista(cargo: dict) -> dict:
         "monto": str(cargo["amount"]),
         "pedido": cargo.get("numeroPedido"),
         "expiraEn": max(0, int(cargo["expiresAt"]) - int(time.time())),
+        "pagosDobles": len(cargo.get("pagosDuplicados") or ()),
+        "renovacionesRestantes": max(0, RENOVACIONES_MAXIMO - int(cargo.get("renovaciones", 0))),
     }
     if estado == "PENDIENTE":
         vista["qrString"] = cargo["qrString"]
@@ -79,6 +109,7 @@ def handler(event, context):
         cargo = _cargo_por_pedido(event)
         if not cargo:
             return respuesta(404, {"error": "cobro no encontrado"})
+        cargo = _verificar_con_pey(cargo, int(time.time()))
         return respuesta(200, _vista(cargo) | {"token": firmar_token(cargo["chargeId"], secretos.llave_tokens())})
 
     if ruta == "GET /pagar/por-pedido/{orderGid}":
@@ -94,14 +125,20 @@ def handler(event, context):
         return respuesta(404, {"error": "cobro no encontrado"})
 
     if ruta == "GET /charges/{token}":
-        return respuesta(200, _vista(cargo))
+        return respuesta(200, _vista(_verificar_con_pey(cargo, int(time.time()))))
 
     if ruta == "GET /pagar/{token}":
         return html(200, PAGINA.replace("__TOKEN__", html_lib.escape(token)))
 
     if ruta == "POST /charges/{token}/renew":
+        # Antes de dar un QR nuevo, confirmamos con pey que el anterior no se pagó.
+        cargo = _verificar_con_pey(cargo, int(time.time()), cada=5)
+        if cargo["status"] == "PAGADO":
+            return respuesta(200, _vista(cargo))
         if _estado(cargo, int(time.time())) != "VENCIDO":
             return respuesta(409, {"error": "el cobro no está vencido"})
+        if int(cargo.get("renovaciones", 0)) >= RENOVACIONES_MAXIMO:
+            return respuesta(429, {"error": "Este cobro ya generó demasiados códigos. Escríbele a la tienda."})
         return respuesta(200, _vista(cargos.renovar(cargo)))
 
     if ruta == "POST /charges/{token}/push":
@@ -111,8 +148,11 @@ def handler(event, context):
             telefono = ""
         if len(telefono) != 10:
             return respuesta(400, {"error": "el celular debe tener 10 dígitos"})
-        if _estado(cargo, int(time.time())) != "PENDIENTE":
+        ahora = int(time.time())
+        if _estado(cargo, ahora) != "PENDIENTE":
             return respuesta(409, {"error": "el cobro ya no está pendiente"})
+        if not datos.reservar_push(cargo["chargeId"], ahora, PUSH_CADA, PUSH_MAXIMO):
+            return respuesta(429, {"error": "Ya te mandamos el cobro. Revisa la app de tu banco o espera un minuto."})
         try:
             cargos.push(cargo, telefono)
         except ErrorPey as e:
@@ -153,12 +193,13 @@ img{width:16rem;height:16rem;image-rendering:pixelated}
 .estado{padding:.75rem;border-radius:.5rem;background:#f2f2f2;margin:1rem 0}
 .pagado{background:#e3f6e8;color:#0d5b25;font-size:1.3rem;font-weight:700}
 input{font-size:1.1rem;padding:.6rem;width:11rem}button{font-size:1rem;padding:.65rem 1rem;margin:.25rem;cursor:pointer}
-small{color:#666}
+small{color:#666}.aviso{background:#fff4d6;color:#6b4a00;padding:.8rem;border-radius:8px;margin:1rem 0}
 </style></head><body>
 <h1>Paga desde la app de tu banco (CoDi)</h1>
 <div id="pedido"></div><div class="monto" id="monto"></div>
 <div id="qr"></div>
 <div class="estado" id="estado">Cargando…</div>
+<div class="aviso" id="dobles" hidden></div>
 <form id="push" hidden><p>¿Estás en tu celular? Te mandamos el cobro a la app de tu banco:</p>
 <input id="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" autocomplete="tel-national">
 <button>Enviar cobro</button><p><small>Uso tu número solo para este cobro. <a href="../privacidad">Aviso de privacidad</a></small></p></form>
@@ -166,22 +207,36 @@ small{color:#666}
 <script>
 const T="__TOKEN__",B="../charges/"+encodeURIComponent(T);
 const $=id=>document.getElementById(id);
+let c0=null,vence=0,autos=0,pushHecho=false;
+function reloj(){
+  if(!c0||c0.estado!=="PENDIENTE") return;
+  const s=Math.max(0,Math.round((vence-Date.now())/1000));
+  $("estado").textContent=(pushHecho?"Acepta el cobro en la app de tu banco. No escanees también el QR. ":"Escanea con la app de tu banco. ")+
+    "Este código vence en "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+".";
+}
+setInterval(reloj,1000);
+async function renovar(){const r=await fetch(B+"/renew",{method:"POST"}); if(r.ok) pintar(await r.json());}
 async function cargar(){
   const r=await fetch(B,{cache:"no-store"}); if(!r.ok){$("estado").textContent="No encontramos este cobro.";return;}
   const c=await r.json(); pintar(c); if(c.estado!=="PAGADO") setTimeout(cargar,3000);
 }
 function pintar(c){
   $("pedido").textContent=c.pedido?("Pedido "+c.pedido):""; $("monto").textContent="$"+c.monto+" MXN";
-  const pagado=c.estado==="PAGADO", pend=c.estado==="PENDIENTE";
+  const pagado=c.estado==="PAGADO", pend=c.estado==="PENDIENTE"; c0=c; vence=Date.now()+c.expiraEn*1000;
+  $("dobles").hidden=!c.pagosDobles;
+  $("dobles").textContent=c.pagosDobles?"Recibimos "+(c.pagosDobles+1)+" pagos por este pedido. No pagues otra vez: la tienda ya lo sabe y te devolverá lo que pagaste de más.":"";
   $("qr").innerHTML=pend&&c.qrSvg?'<img alt="Código QR de CoDi" src="'+c.qrSvg+'">':"";
-  $("push").hidden=!pend; $("renovar").hidden=c.estado!=="VENCIDO";
+  const vencido=c.estado==="VENCIDO";
+  if(vencido&&autos<3&&c.renovacionesRestantes>0){autos++; renovar(); return;}
+  $("push").hidden=!pend||pushHecho; $("renovar").hidden=!vencido||!c.renovacionesRestantes;
   const e=$("estado"); e.className="estado"+(pagado?" pagado":"");
-  e.textContent=pagado?"¡Pagado! Ya quedó.":pend?"Escanea con la app de tu banco. Esperando tu pago…":
-    c.estado==="VENCIDO"?"El QR venció. Genera uno nuevo.":"Revisando tu pago…";
+  e.textContent=pagado?"¡Pagado! Ya quedó.":pend?"":
+    vencido?(c.renovacionesRestantes?"El QR venció. Genera uno nuevo.":"Este cobro ya no puede generar más códigos. Escríbele a la tienda."):"Revisando tu pago…";
+  if(pend) reloj();
 }
 $("push").onsubmit=async ev=>{ev.preventDefault();
   const r=await fetch(B+"/push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telefono:$("tel").value})});
-  const j=await r.json(); $("estado").textContent=r.ok?"Listo: abre la app de tu banco para aceptar el cobro.":j.error;};
-$("renovar").onclick=async()=>{const r=await fetch(B+"/renew",{method:"POST"}); if(r.ok) pintar(await r.json());};
+  const j=await r.json(); if(r.ok){pushHecho=true; $("push").hidden=true; reloj();} else $("estado").textContent=j.error;};
+$("renovar").onclick=renovar;
 cargar();
 </script></body></html>"""
