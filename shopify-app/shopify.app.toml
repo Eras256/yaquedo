@@ -1,4 +1,4 @@
-# Ya Quedó: app personalizada para una sola tienda (ver README del repo).
+# Ya Quedó: se instala con OAuth en cada tienda (ver README del repo).
 #
 # Antes de `shopify app deploy`:
 #   1. Pon el client_id de la app (Dev Dashboard > tu app > Settings).
@@ -7,7 +7,8 @@
 
 client_id = "REEMPLAZA_CON_EL_CLIENT_ID"
 name = "Ya Quedó"
-application_url = "https://API_URL_DEL_STACK/privacidad"
+# /app arranca la instalación (OAuth) y, ya instalada, abre la página de alta de pey.
+application_url = "https://API_URL_DEL_STACK/app"
 embedded = false
 
 [build]
@@ -20,7 +21,7 @@ include_config_on_deploy = true
 scopes = "write_orders"
 
 [auth]
-redirect_urls = ["https://API_URL_DEL_STACK/privacidad"]
+redirect_urls = ["https://API_URL_DEL_STACK/auth/callback"]
 
 [webhooks]
 api_version = "2026-10"

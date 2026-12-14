@@ -61,9 +61,13 @@ class YaQuedoStack(Stack):
             resources=[f"arn:{self.partition}:ssm:{self.region}:{self.account}:parameter{SSM_PREFIX}/*"],
         )
         # El token de admin de Shopify dura 24 h: las Lambdas lo renuevan y solo pueden sobrescribir ese parámetro.
+        # Con la instalación por OAuth también guardan la llave de pey que pega cada tienda, y las borran al desinstalar.
         renovar_token_shopify = iam.PolicyStatement(
-            actions=["ssm:PutParameter"],
-            resources=[f"arn:{self.partition}:ssm:{self.region}:{self.account}:parameter{SSM_PREFIX}/shops/*/shopify_token"],
+            actions=["ssm:PutParameter", "ssm:DeleteParameter"],
+            resources=[
+                f"arn:{self.partition}:ssm:{self.region}:{self.account}:parameter{SSM_PREFIX}/shops/*/{p}"
+                for p in ("shopify_token", "pey_api_key", "pey_webhook_secret")
+            ],
         )
         asset = lambda_.Code.from_asset(codigo)
 
@@ -123,6 +127,11 @@ class YaQuedoStack(Stack):
         ruta("/admin/orders/{orderId}", apigw.HttpMethod.GET, pay_api, "AdminPedido")
         ruta("/admin/orders/{orderId}/verify", apigw.HttpMethod.POST, pay_api, "AdminVerificar")
         ruta("/admin/export", apigw.HttpMethod.POST, pay_api, "AdminExportar")
+        # Instalación en cualquier tienda (OAuth) y alta de la llave de pey.
+        ruta("/app", apigw.HttpMethod.GET, pay_api, "App")
+        ruta("/auth/callback", apigw.HttpMethod.GET, pay_api, "AuthCallback")
+        ruta("/tienda/{sesion}", apigw.HttpMethod.GET, pay_api, "TiendaVer")
+        ruta("/tienda/{sesion}", apigw.HttpMethod.POST, pay_api, "TiendaGuardar")
         ruta("/admin/export/{firma}", apigw.HttpMethod.GET, pay_api, "AdminCsv")
 
         events.Rule(

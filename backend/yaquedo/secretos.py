@@ -32,6 +32,16 @@ def guardar(ruta: str, valor: str) -> None:
     _cache[nombre] = valor
 
 
+def borrar(ruta: str) -> None:
+    nombre = f"{_prefijo()}/{ruta}"
+    try:
+        boto3.client("ssm").delete_parameter(Name=nombre)
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ParameterNotFound":
+            raise
+    _cache.pop(nombre, None)
+
+
 def pey_api_key(shop: str) -> str | None:
     return obtener(f"shops/{shop}/pey_api_key")
 
