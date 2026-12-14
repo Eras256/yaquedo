@@ -8,6 +8,12 @@ Tu tienda de Shopify cobra con la app del banco de tu cliente (CoDi), sin comisi
 
 Proyecto para el Shopify Bounty del Hackatón México. Usa la API de pey para generar cobros CoDi (QR y notificación push) y reacciona a sus webhooks firmados. No es un producto oficial de pey, de Banxico ni de Shopify.
 
+## El problema
+
+En México, una tienda en línea que cobra por transferencia vive con dos molestias. Primero, tiene que creerle a una captura de pantalla del cliente o revisar su banco a mano antes de surtir el pedido. Segundo, si cobra con tarjeta para evitarlo, paga comisión: con Shopify Payments en el plan Basic son 3.5% + $3.00 MXN por pedido ([shopify.com/mx/precios](https://www.shopify.com/mx/precios), 14-dic-2026).
+
+CoDi resuelve las dos: el cliente paga desde la app de su banco, sin tarjeta, y según [Banco de México](https://www.banxico.org.mx/sistemas-de-pago/codi-cobro-digital-banco-me.html) las operaciones no generan comisiones adicionales; [pey](https://pey.mx/codi) tampoco cobra comisión por cobro hoy. Ya Quedó conecta eso con Shopify: el pedido se marca pagado solo cuando pey confirma el pago, en la tienda o en un cobro mandado por WhatsApp.
+
 ## Para revisores
 
 ### Pruébalo en 3 minutos
@@ -53,11 +59,24 @@ Las capturas tienen tapados el correo del cliente, la cuenta de origen, el núme
 | APIs con API Gateway + Lambda en Python | `HttpApi` con límite de 20 peticiones por segundo ([`infra/yaquedo_stack.py`](infra/yaquedo_stack.py)) y cuatro Lambdas en Python 3.12 en [`backend/handlers/`](backend/handlers/) |
 | DynamoDB | Tres tablas: tiendas, cobros (con índice por pedido y por estado) y webhooks ya recibidos |
 | Cobro CoDi con el API de pey | `POST /codi/qr` y `POST /codi/pn` en [`backend/yaquedo/pey.py`](backend/yaquedo/pey.py) |
-| Reaccionar al resultado | Webhook de pey verificado con Standard Webhooks en [`backend/yaquedo/firmas.py`](backend/yaquedo/firmas.py) y deduplicado por `webhook-id` ([`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py)) |
+| Reaccionar al resultado | Webhook de pey verificado con Standard Webhooks en [`backend/yaquedo/firmas.py`](backend/yaquedo/firmas.py), deduplicado por `webhook-id` y confirmado con `GET /transaction/{id}` antes de marcar el pedido ([`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py)) |
 | Conciliación | Solo por ids y `externalMetadata`, nunca por el concepto: [`backend/yaquedo/conciliacion.py`](backend/yaquedo/conciliacion.py). Cubre pagado, duplicado, vencido, monto distinto y cobro desconocido |
 | Efecto en Shopify | `orderMarkAsPaid`, etiqueta y nota en [`backend/yaquedo/shopify.py`](backend/yaquedo/shopify.py) |
 | Interfaz para el cliente | Extensión de checkout en [`shopify-app/extensions/pago-banco/`](shopify-app/extensions/pago-banco/) |
 | Pruebas | `make test` corre las del backend y las del stack |
+
+### Cómo usamos el API de pey
+
+| Llamada de pey | Para qué | Dónde |
+| --- | --- | --- |
+| `POST /codi/qr` | Crear el cobro con QR de cada pedido, y uno nuevo si vence (hasta 10 renovaciones) | [`backend/yaquedo/cargos.py`](backend/yaquedo/cargos.py) |
+| `POST /codi/pn` | Mandar el cobro al celular del cliente (como mucho 3 por pedido, uno por minuto) | [`backend/yaquedo/cargos.py`](backend/yaquedo/cargos.py) |
+| Webhooks `codi.qr.payment_received` y `codi.pn.payment_received` | Saber que el cliente pagó. Firma Standard Webhooks, deduplicados por `webhook-id` | [`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py) |
+| `GET /transaction/{id}` | Confirmar cada aviso antes de marcar el pedido, y leer banco, últimos 4 dígitos y clave de rastreo de un pago doble para devolverlo | `confirmar_en_pey` en [`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py), [`backend/yaquedo/admin.py`](backend/yaquedo/admin.py) |
+| `GET /transaction/codi/qr/{id}` | Mientras el cliente espera en la página, preguntar por sus QR si el aviso tarda (cada 20 s como mucho) | `del_cobro` en [`backend/yaquedo/rescate.py`](backend/yaquedo/rescate.py) |
+| `GET /transaction/api-key` | El barrido de cada 5 minutos busca pagos cuyo aviso nunca llegó; también valida la llave de una tienda nueva sin mover dinero | `pagos_perdidos` en [`backend/yaquedo/rescate.py`](backend/yaquedo/rescate.py), [`backend/handlers/instalar.py`](backend/handlers/instalar.py) |
+
+Cada cobro lleva en `metadata.externalMetadata` la tienda, el pedido y el id del cobro: así se concilia sin depender del concepto. No usamos `POST /bank-account` (no registramos CLABEs) ni los links de pago de pey, porque el link de Ya Quedó crea y marca un pedido de Shopify.
 
 ### Qué no hace (todavía)
 
@@ -94,6 +113,29 @@ Cada tienda cobra con su propia cuenta de pey; el dinero nunca pasa por nosotros
 **Límite de Shopify, dicho tal cual:** para instalarla en tiendas de otras organizaciones, Shopify pide distribución pública (revisión del App Store) y, para apps personalizadas creadas desde el 20-nov-2026, una lista de IPs permitidas. Mientras tanto se puede instalar en las tiendas de desarrollo de nuestra organización, que es como la probamos.
 
 ## Cómo funciona
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant S as Shopify
+    participant Y as Ya Quedó (AWS)
+    participant P as pey
+    participant B as Banco del cliente
+    C->>S: Compra y elige "CoDi" en el checkout
+    S->>Y: orders/create (HMAC)
+    Y->>P: POST /codi/qr o /codi/pn
+    P-->>Y: QR o cobro al celular
+    Y-->>C: Página con el QR y cuenta regresiva
+    C->>B: Escanea y confirma en su app
+    B->>P: Transferencia CoDi
+    P->>Y: codi.qr.payment_received (firmado)
+    Y->>P: GET /transaction/{id}: ¿pagado por el mismo monto?
+    P-->>Y: PAID
+    Y->>S: orderMarkAsPaid + etiqueta + clave de rastreo
+    Y-->>C: "Ya quedó"
+```
+
+En el cobro rápido por WhatsApp, los dos primeros pasos cambian: la tienda escribe concepto y monto, Ya Quedó crea el pedido con `orderCreate` y su cobro, y el cliente abre el link. De ahí en adelante es igual.
 
 1. El cliente elige "Paga desde la app de tu banco (CoDi)" en el checkout.
 2. Shopify manda `orders/create` a `/webhooks/shopify` (HMAC verificado). Si el método de pago es el nuestro, se crea un cobro CoDi en pey (`POST /codi/qr`) y su token firmado se guarda en el pedido.
