@@ -54,3 +54,11 @@ def test_secretos_solo_por_ssm_y_sin_llaves_en_el_entorno(tmp_path):
     for fn in t.find_resources("AWS::Lambda::Function").values():
         variables = fn["Properties"]["Environment"]["Variables"]
         assert not any(("KEY" in k or "SECRET" in k or "TOKEN" in k) for k in variables)
+
+
+def test_solo_puede_sobrescribir_el_token_de_shopify(tmp_path):
+    t = _plantilla(tmp_path)
+    for politica in t.find_resources("AWS::IAM::Policy").values():
+        for st in politica["Properties"]["PolicyDocument"]["Statement"]:
+            if st["Action"] == "ssm:PutParameter":
+                assert "shops/*/shopify_token" in str(st["Resource"])

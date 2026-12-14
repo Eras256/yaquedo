@@ -108,6 +108,15 @@ def cargos_pendientes() -> list[dict]:
     return r.get("Items", [])
 
 
+def cargos_vencidos() -> list[dict]:
+    r = charges().query(IndexName="porEstado", KeyConditionExpression=Key("status").eq("VENCIDO"))
+    return r.get("Items", [])
+
+
+def tiendas() -> list[dict]:
+    return shops().scan().get("Items", [])
+
+
 VENTANA_SIN_TIENDA = 7 * 24 * 3600
 
 

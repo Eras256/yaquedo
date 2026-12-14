@@ -55,6 +55,11 @@ class YaQuedoStack(Stack):
             actions=["ssm:GetParameter"],
             resources=[f"arn:{self.partition}:ssm:{self.region}:{self.account}:parameter{SSM_PREFIX}/*"],
         )
+        # El token de admin de Shopify dura 24 h: las Lambdas lo renuevan y solo pueden sobrescribir ese parámetro.
+        renovar_token_shopify = iam.PolicyStatement(
+            actions=["ssm:PutParameter"],
+            resources=[f"arn:{self.partition}:ssm:{self.region}:{self.account}:parameter{SSM_PREFIX}/shops/*/shopify_token"],
+        )
         asset = lambda_.Code.from_asset(codigo)
 
         def funcion(nombre: str, handler: str, timeout: int = 20) -> lambda_.Function:
@@ -69,6 +74,7 @@ class YaQuedoStack(Stack):
                 environment=entorno, log_group=log,
             )
             fn.add_to_role_policy(leer_secretos)
+            fn.add_to_role_policy(renovar_token_shopify)
             for tabla in (shops, charges, eventos):
                 tabla.grant_read_write_data(fn)
             return fn

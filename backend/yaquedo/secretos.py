@@ -25,6 +25,13 @@ def obtener(ruta: str) -> str | None:
     return _cache[nombre]
 
 
+def guardar(ruta: str, valor: str) -> None:
+    """Sobrescribe un SecureString y actualiza la caché de esta Lambda."""
+    nombre = f"{_prefijo()}/{ruta}"
+    boto3.client("ssm").put_parameter(Name=nombre, Value=valor, Type="SecureString", Overwrite=True)
+    _cache[nombre] = valor
+
+
 def pey_api_key(shop: str) -> str | None:
     return obtener(f"shops/{shop}/pey_api_key")
 
@@ -33,12 +40,12 @@ def pey_webhook_secret(shop: str) -> str | None:
     return obtener(f"shops/{shop}/pey_webhook_secret")
 
 
-def shopify_token(shop: str) -> str | None:
-    return obtener(f"shops/{shop}/shopify_token")
-
-
 def shopify_api_secret() -> str | None:
     return obtener("app/shopify_api_secret")
+
+
+def shopify_client_id() -> str | None:
+    return obtener("app/shopify_client_id")
 
 
 def llave_tokens() -> str:

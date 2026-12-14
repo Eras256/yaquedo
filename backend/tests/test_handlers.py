@@ -33,6 +33,7 @@ def externos(aws, monkeypatch):
     monkeypatch.setattr("yaquedo.shopify.marcar_duplicado", lambda *a: llamadas["duplicado"].append(a))
     monkeypatch.setattr("yaquedo.shopify.marcar_monto_distinto", lambda *a: llamadas["monto"].append(a))
     monkeypatch.setattr("yaquedo.shopify.guardar_token", lambda *a: llamadas["token"].append(a))
+    monkeypatch.setattr("yaquedo.pey.transacciones", lambda *a: {"items": llamadas.get("pey_tx", []), "nextToken": None})
     return llamadas
 
 
