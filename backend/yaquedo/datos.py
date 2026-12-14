@@ -74,6 +74,15 @@ def obtener_shop(shop: str) -> dict | None:
     return shops().get_item(Key={"shopId": shop}).get("Item")
 
 
+def asegurar_shop(shop: str, dominio: str) -> None:
+    """Alta automática con el primer webhook verificado; no pisa lo que ya tenga la tienda."""
+    shops().update_item(
+        Key={"shopId": shop},
+        UpdateExpression="SET dominio = :d, estado = :a, alta = if_not_exists(alta, :t)",
+        ExpressionAttributeValues={":d": dominio, ":a": "ACTIVA", ":t": int(time.time())},
+    )
+
+
 def guardar_shop(item: dict) -> None:
     shops().put_item(Item=item)
 
@@ -99,9 +108,20 @@ def cargos_pendientes() -> list[dict]:
     return r.get("Items", [])
 
 
+VENTANA_SIN_TIENDA = 7 * 24 * 3600
+
+
+def _por_reintentar(cargo: dict, campo: str) -> bool:
+    """PENDIENTE siempre; SIN_TIENDA (falta registro o token de la tienda) solo la primera semana."""
+    estado = cargo.get(campo)
+    if estado == "PENDIENTE":
+        return True
+    return estado == "SIN_TIENDA" and int(cargo.get("creado", 0)) >= int(time.time()) - VENTANA_SIN_TIENDA
+
+
 def cargos_sin_sincronizar() -> list[dict]:
     r = charges().query(IndexName="porEstado", KeyConditionExpression=Key("status").eq("PAGADO"))
-    return [c for c in r.get("Items", []) if c.get("shopifySync") == "PENDIENTE"]
+    return [c for c in r.get("Items", []) if _por_reintentar(c, "shopifySync")]
 
 
 def marcar_pagado(charge_id: str, pago) -> bool:
@@ -174,7 +194,7 @@ def cargos_sin_token() -> list[dict]:
         c
         for estado in ("PENDIENTE", "VENCIDO")
         for c in charges().query(IndexName="porEstado", KeyConditionExpression=Key("status").eq(estado)).get("Items", [])
-        if c.get("metafieldSync") == "PENDIENTE"
+        if _por_reintentar(c, "metafieldSync")
     ]
 
 
