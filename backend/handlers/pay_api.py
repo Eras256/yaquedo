@@ -16,7 +16,7 @@ import time
 
 import segno
 
-from yaquedo import cargos, datos, rescate, secretos
+from yaquedo import admin, cargos, datos, id_token, rescate, secretos
 from yaquedo.firmas import FirmaInvalida, firmar_token, leer_token
 from yaquedo.http import html, respuesta
 from yaquedo.pey import ErrorPey
@@ -98,9 +98,31 @@ def _vista(cargo: dict) -> dict:
     return vista
 
 
+def _admin(event: dict, ruta: str) -> dict:
+    """Bloque del pedido en el admin. Shopify manda solo un ID token en cada fetch."""
+    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    try:
+        shop = id_token.verificar(headers.get("authorization", ""), secretos.shopify_api_secret(),
+                                  secretos.shopify_client_id(), int(time.time()))
+    except id_token.TokenInvalido as e:
+        log.warning("ID token rechazado: %s", e)
+        return respuesta(401, {"error": "sesión de Shopify inválida"})
+    order_id = ((event.get("pathParameters") or {}).get("orderId") or "").rsplit("/", 1)[-1]
+    cargo = datos.cargo_por_pedido(shop, order_id) if order_id.isdigit() else None
+    if not cargo:
+        return respuesta(404, {"error": "este pedido no tiene un cobro de Ya Quedó"})
+    if ruta.startswith("POST"):
+        cargo = _verificar_con_pey(cargo, int(time.time()), cada=5)
+    dominio = (event.get("requestContext") or {}).get("domainName", "")
+    return respuesta(200, admin.vista(cargo, f"https://{dominio}" if dominio else ""))
+
+
 def handler(event, context):
     ruta = event.get("routeKey", "")
     token = (event.get("pathParameters") or {}).get("token", "")
+
+    if ruta in ("GET /admin/orders/{orderId}", "POST /admin/orders/{orderId}/verify"):
+        return _admin(event, ruta)
 
     if ruta == "GET /privacidad":
         return html(200, PRIVACIDAD)

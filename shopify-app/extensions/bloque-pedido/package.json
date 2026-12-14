@@ -1,0 +1,10 @@
+{
+  "name": "bloque-pedido",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@shopify/ui-extensions": "2026.10.x",
+    "preact": "^10.29.8"
+  }
+}

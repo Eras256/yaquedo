@@ -74,12 +74,14 @@ npx shopify app deploy
    - en la página **Gracias**, agrega el bloque "Pago desde la app de tu banco", ponlo arriba y llena **URL de la API de Ya Quedó** con la `ApiUrl`;
    - repite lo mismo en la página **Estado del pedido**.
 3. **Network access**: confirma que la solicitud está aprobada en el Dev Dashboard (ver arriba).
+4. **Bloque del pedido en el admin**: abre cualquier pedido, elige el ícono de bloques de apps y agrega "Cobro CoDi del pedido". Muestra el estado, la clave de rastreo, los pagos dobles con banco, últimos 4 de la CLABE y rastreo para devolverlos (se leen de pey en cada consulta, no se guardan), el link de pago del cliente y el botón "Verificar el pago con pey ahora". Sus llamadas van a `/admin/orders/{id}` con el ID token que Shopify agrega solo, por eso `application_url` tiene que estar en el dominio de la API.
 
 ## Pruebas manuales
 
 1. Haz un pedido de prueba con el método manual.
 2. La página de Gracias debe mostrar el QR y el texto "Esperando tu pago…".
-3. Escribe un celular de 10 dígitos y elige "Mandar el cobro a mi celular". Debe aparecer "Listo. Abre la app de tu banco…".
-4. Espera a que venza el QR (15 min) o simúlalo en DynamoDB. Debe salir "El código QR venció" y el botón "Generar un QR nuevo".
+3. Escribe un celular de 10 dígitos y elige "Mandar el cobro a mi celular". Debe aparecer "Te mandamos el cobro a la app de tu banco", con el aviso de no escanear también el QR. Un segundo envío antes de un minuto responde "Ya te mandamos el cobro".
+4. Espera a que venza el QR (15 min) o simúlalo en DynamoDB. La cuenta regresiva llega a 0:00 y sale un QR nuevo solo (hasta 3 veces por visita); después, el botón "Generar un QR nuevo".
 5. Paga, o simula el webhook de pago. En unos 3 s debe aparecer "¡Pago recibido! Ya quedó.".
 6. Abre la página de estado del pedido. Debe mostrar el mismo cobro.
+7. Paga dos veces el mismo QR. El cliente ve "Recibimos 2 pagos por este pedido" y el bloque del admin muestra el segundo pago con sus datos para devolverlo.

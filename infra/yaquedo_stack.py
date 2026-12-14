@@ -90,7 +90,7 @@ class YaQuedoStack(Stack):
             cors_preflight=apigw.CorsPreflightOptions(
                 allow_origins=["*"],
                 allow_methods=[apigw.CorsHttpMethod.GET, apigw.CorsHttpMethod.POST],
-                allow_headers=["content-type"],
+                allow_headers=["content-type", "authorization"],
                 max_age=Duration.hours(1),
             ),
         )
@@ -114,6 +114,9 @@ class YaQuedoStack(Stack):
         ruta("/pagar/{token}", apigw.HttpMethod.GET, pay_api, "Pagar")
         ruta("/pagar/por-pedido/{orderGid}", apigw.HttpMethod.GET, pay_api, "PagarPorPedido")
         ruta("/privacidad", apigw.HttpMethod.GET, pay_api, "Privacidad")
+        # Bloque del pedido en el admin de Shopify (autenticado con el ID token de Shopify).
+        ruta("/admin/orders/{orderId}", apigw.HttpMethod.GET, pay_api, "AdminPedido")
+        ruta("/admin/orders/{orderId}/verify", apigw.HttpMethod.POST, pay_api, "AdminVerificar")
 
         events.Rule(
             self, "Barrido", schedule=events.Schedule.rate(Duration.minutes(5)),
