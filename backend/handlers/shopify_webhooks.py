@@ -47,6 +47,7 @@ def handler(event, context):
     payload = json.loads(cuerpo or b"{}")
     try:
         if tema == "orders/create":
+            datos.asegurar_shop(shop, h["x-shopify-shop-domain"])
             resultado = orden_creada(shop, payload)
         elif tema == "app/uninstalled":
             registro = datos.obtener_shop(shop) or {"shopId": shop}

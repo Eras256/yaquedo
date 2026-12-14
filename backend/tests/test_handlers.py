@@ -186,3 +186,62 @@ def test_si_shopify_falla_el_barrido_reintenta_el_metafield(externos, monkeypatc
     assert sweeper.handler({}, None)["tokens"] == 1
     assert datos.obtener_cargo(cargo["chargeId"])["metafieldSync"] == "OK"
     assert sweeper.handler({}, None)["tokens"] == 0
+
+
+def _sin_token_de_shopify():
+    boto3.client("ssm").delete_parameter(Name="/yaquedo/shops/demo/shopify_token")
+    from yaquedo import secretos
+    secretos._cache.clear()
+
+
+def _con_token_de_shopify():
+    boto3.client("ssm").put_parameter(Name="/yaquedo/shops/demo/shopify_token", Value="shpat_falso", Type="SecureString")
+
+
+def test_orders_create_da_de_alta_la_tienda_sola(externos):
+    boto3.resource("dynamodb").Table("shops").delete_item(Key={"shopId": "demo"})
+    cargo = _crear_cargo()
+    tienda = datos.obtener_shop("demo")
+    assert tienda["dominio"] == "demo.myshopify.com" and tienda["estado"] == "ACTIVA"
+    assert datos.obtener_cargo(cargo["chargeId"])["metafieldSync"] == "OK"
+    assert len(externos["token"]) == 1
+
+
+def test_alta_no_pisa_datos_de_la_tienda(externos):
+    boto3.resource("dynamodb").Table("shops").put_item(
+        Item={"shopId": "demo", "dominio": "demo.myshopify.com", "alta": 1, "nota": "x"})
+    _crear_cargo()
+    tienda = datos.obtener_shop("demo")
+    assert tienda["alta"] == 1 and tienda["nota"] == "x" and tienda["estado"] == "ACTIVA"
+
+
+def test_sin_token_de_shopify_el_barrido_reintenta_el_metafield(externos):
+    _sin_token_de_shopify()
+    cargo = _crear_cargo()
+    assert datos.obtener_cargo(cargo["chargeId"])["metafieldSync"] == "SIN_TIENDA"
+    assert sweeper.handler({}, None)["tokens"] == 1
+    assert externos["token"] == []
+    _con_token_de_shopify()
+    sweeper.handler({}, None)
+    assert datos.obtener_cargo(cargo["chargeId"])["metafieldSync"] == "OK"
+    assert len(externos["token"]) == 1
+
+
+def test_sin_token_de_shopify_el_barrido_reintenta_marcar_pagado(externos):
+    _sin_token_de_shopify()
+    cargo = _crear_cargo()
+    assert _resultado(_pey(cargo)) == "PAGADO"
+    assert datos.obtener_cargo(cargo["chargeId"])["shopifySync"] == "SIN_TIENDA"
+    _con_token_de_shopify()
+    sweeper.handler({}, None)
+    assert datos.obtener_cargo(cargo["chargeId"])["shopifySync"] == "OK"
+    assert len(externos["pagado"]) == 1
+    sweeper.handler({}, None)
+    assert len(externos["pagado"]) == 1
+
+
+def test_sin_tienda_viejo_ya_no_se_reintenta(externos, monkeypatch):
+    _sin_token_de_shopify()
+    cargo = _crear_cargo()
+    monkeypatch.setattr("time.time", lambda: float(cargo["creado"]) + 8 * 24 * 3600)
+    assert sweeper.handler({}, None)["tokens"] == 0
