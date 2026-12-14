@@ -2,7 +2,7 @@
 
 import logging
 
-from . import datos, secretos, shopify
+from . import datos, secretos, shopify, token_shopify
 from .firmas import firmar_token
 
 log = logging.getLogger()
@@ -10,10 +10,23 @@ log = logging.getLogger()
 
 def _tienda(shop: str) -> tuple[str, str] | None:
     registro = datos.obtener_shop(shop)
-    token = secretos.shopify_token(shop)
-    if not registro or not token or not registro.get("dominio"):
+    if not registro or not registro.get("dominio"):
+        return None
+    token = token_shopify.vigente(shop, registro["dominio"])
+    if not token:
         return None
     return registro["dominio"], token
+
+
+def _en_shopify(shop: str, destino: tuple[str, str], accion, *args) -> None:
+    """Si Shopify rechaza el token (venció o lo revocaron), se renueva una vez y se reintenta."""
+    try:
+        accion(*destino, *args)
+    except shopify.TokenRechazado:
+        nuevo = token_shopify.renovar(shop, destino[0])
+        if not nuevo:
+            raise
+        accion(destino[0], nuevo, *args)
 
 
 def pagado(cargo: dict) -> str:
@@ -22,7 +35,7 @@ def pagado(cargo: dict) -> str:
         datos.marcar_sync(cargo["chargeId"], "SIN_TIENDA")
         return "SIN_TIENDA"
     try:
-        shopify.marcar_pagado(*destino, cargo["orderId"], cargo.get("trackingKey", ""))
+        _en_shopify(cargo["shop"], destino, shopify.marcar_pagado, cargo["orderId"], cargo.get("trackingKey", ""))
     except Exception:
         log.exception("Shopify falló al marcar pagado el cargo %s", cargo["chargeId"])
         return "PENDIENTE"
@@ -39,7 +52,8 @@ def token_pedido(cargo: dict) -> str:
         datos.marcar_campo(cargo["chargeId"], "metafieldSync", "SIN_TIENDA")
         return "SIN_TIENDA"
     try:
-        shopify.guardar_token(*destino, cargo["orderId"], firmar_token(cargo["chargeId"], secretos.llave_tokens()))
+        _en_shopify(cargo["shop"], destino, shopify.guardar_token, cargo["orderId"],
+                    firmar_token(cargo["chargeId"], secretos.llave_tokens()))
     except Exception:
         log.exception("Shopify falló al guardar el token del cargo %s", cargo["chargeId"])
         datos.marcar_campo(cargo["chargeId"], "metafieldSync", "PENDIENTE")
@@ -52,7 +66,8 @@ def duplicado(cargo: dict, pago) -> None:
     destino = _tienda(cargo["shop"])
     if destino and cargo.get("orderId"):
         try:
-            shopify.marcar_duplicado(*destino, cargo["orderId"], pago.transaction_id, pago.tracking_key)
+            _en_shopify(cargo["shop"], destino, shopify.marcar_duplicado, cargo["orderId"], pago.transaction_id,
+                        pago.tracking_key)
         except Exception:
             log.exception("Shopify falló al marcar duplicado el cargo %s", cargo["chargeId"])
 
@@ -61,6 +76,7 @@ def monto_distinto(cargo: dict, pago) -> None:
     destino = _tienda(cargo["shop"])
     if destino and cargo.get("orderId"):
         try:
-            shopify.marcar_monto_distinto(*destino, cargo["orderId"], pago.monto, pago.tracking_key)
+            _en_shopify(cargo["shop"], destino, shopify.marcar_monto_distinto, cargo["orderId"], pago.monto,
+                        pago.tracking_key)
         except Exception:
             log.exception("Shopify falló al marcar monto distinto el cargo %s", cargo["chargeId"])

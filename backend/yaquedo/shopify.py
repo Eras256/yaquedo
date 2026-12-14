@@ -2,7 +2,12 @@
 
 import json
 import os
+import urllib.error
 import urllib.request
+
+
+class TokenRechazado(Exception):
+    """Shopify respondió 401: el token venció o lo revocaron."""
 
 
 def _version() -> str:
@@ -16,8 +21,13 @@ def graphql(dominio: str, token: str, query: str, variables: dict) -> dict:
         method="POST",
         headers={"X-Shopify-Access-Token": token, "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=15) as r:
-        respuesta = json.loads(r.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            respuesta = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise TokenRechazado(dominio) from e
+        raise
     if respuesta.get("errors"):
         raise RuntimeError(f"Shopify: {respuesta['errors']}")
     for nombre, valor in (respuesta.get("data") or {}).items():

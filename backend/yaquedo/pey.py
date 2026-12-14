@@ -3,6 +3,7 @@
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .util import concepto as limpiar_concepto
@@ -60,6 +61,12 @@ def crear_push(api_key: str, telefono: str, monto, concepto: str, num_ref: str, 
     """POST /codi/pn -> {transactionId, codiId}."""
     cuerpo = _cuerpo_cobro(monto, concepto, num_ref, expiracion, metadata) | {"phoneNumber": telefono}
     return _llamar("POST", "/codi/pn", api_key, cuerpo)
+
+
+def transacciones(api_key: str, next_token: str | None = None) -> dict:
+    """GET /transaction/api-key -> {items: [...], nextToken}. Hasta 80 por página, las más nuevas primero."""
+    ruta = "/transaction/api-key" + (f"?nextToken={urllib.parse.quote(next_token)}" if next_token else "")
+    return _llamar("GET", ruta, api_key)
 
 
 def consultar_qr(api_key: str, codi_qr_id: str) -> dict:
