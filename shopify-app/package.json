@@ -9,7 +9,7 @@
     "build": "shopify app build",
     "deploy": "shopify app deploy",
     "info": "shopify app info",
-    "revisar": "esbuild extensions/pago-banco/src/Gracias.jsx extensions/pago-banco/src/EstadoPedido.jsx --bundle --format=esm --jsx=automatic --jsx-import-source=preact --outdir=dist/revisar --log-level=warning"
+    "revisar": "esbuild extensions/pago-banco/src/Gracias.jsx extensions/pago-banco/src/EstadoPedido.jsx extensions/bloque-pedido/src/BloquePedido.jsx --bundle --format=esm --jsx=automatic --jsx-import-source=preact --outdir=dist/revisar --log-level=warning"
   },
   "workspaces": [
     "extensions/*"

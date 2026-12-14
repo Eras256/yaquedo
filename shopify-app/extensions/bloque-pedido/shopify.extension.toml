@@ -1,0 +1,11 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "Cobro CoDi del pedido"
+handle = "bloque-pedido"
+type = "ui_extension"
+
+# Bloque en la página del pedido, en el admin de Shopify.
+[[extensions.targeting]]
+module = "./src/BloquePedido.jsx"
+target = "admin.order-details.block.render"
