@@ -57,7 +57,7 @@ RENOVACIONES_MAXIMO = 10
 def _verificar_con_pey(cargo: dict, ahora: int, cada: int = ESPERA_CONSULTA) -> dict:
     """Si el webhook se perdió o tarda, el cliente no espera al barrido: mientras su página
     consulta el cobro, le preguntamos a pey por sus QR y cobros al celular (como mucho cada 20 s)."""
-    if cargo["status"] not in ("PENDIENTE", "VENCIDO") or ahora - int(cargo.get("creado", 0)) < ESPERA_CONSULTA:
+    if cargo["status"] not in ("PENDIENTE", "VENCIDO", "CANCELADO") or ahora - int(cargo.get("creado", 0)) < ESPERA_CONSULTA:
         return cargo
     if not datos.reservar_consulta(cargo["chargeId"], ahora, cada):
         return cargo
@@ -107,22 +107,34 @@ def _admin(event: dict, ruta: str) -> dict:
     except id_token.TokenInvalido as e:
         log.warning("ID token rechazado: %s", e)
         return respuesta(401, {"error": "sesión de Shopify inválida"})
+    dominio = (event.get("requestContext") or {}).get("domainName", "")
+    api_url = f"https://{dominio}" if dominio else ""
+    if ruta == "POST /admin/export":
+        return respuesta(200, {"url": f"{api_url}/admin/export/{admin.enlace_csv(shop, secretos.llave_tokens(), int(time.time()))}"})
     order_id = ((event.get("pathParameters") or {}).get("orderId") or "").rsplit("/", 1)[-1]
     cargo = datos.cargo_por_pedido(shop, order_id) if order_id.isdigit() else None
     if not cargo:
         return respuesta(404, {"error": "este pedido no tiene un cobro de Ya Quedó"})
     if ruta.startswith("POST"):
         cargo = _verificar_con_pey(cargo, int(time.time()), cada=5)
-    dominio = (event.get("requestContext") or {}).get("domainName", "")
-    return respuesta(200, admin.vista(cargo, f"https://{dominio}" if dominio else ""))
+    return respuesta(200, admin.vista(cargo, api_url))
 
 
 def handler(event, context):
     ruta = event.get("routeKey", "")
     token = (event.get("pathParameters") or {}).get("token", "")
 
-    if ruta in ("GET /admin/orders/{orderId}", "POST /admin/orders/{orderId}/verify"):
+    if ruta in ("GET /admin/orders/{orderId}", "POST /admin/orders/{orderId}/verify", "POST /admin/export"):
         return _admin(event, ruta)
+
+    if ruta == "GET /admin/export/{firma}":
+        shop = admin.leer_enlace_csv((event.get("pathParameters") or {}).get("firma", ""), secretos.llave_tokens(),
+                                     int(time.time()))
+        if not shop:
+            return respuesta(404, {"error": "el enlace venció; descárgalo otra vez desde el pedido"})
+        return {"statusCode": 200, "body": admin.csv_de_pagos(datos.cargos_de_tienda(shop)), "headers": {
+            "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="pagos-codi-{shop}.csv"'}}
 
     if ruta == "GET /privacidad":
         return html(200, PRIVACIDAD)
@@ -253,7 +265,8 @@ function pintar(c){
   $("push").hidden=!pend||pushHecho; $("renovar").hidden=!vencido||!c.renovacionesRestantes;
   const e=$("estado"); e.className="estado"+(pagado?" pagado":"");
   e.textContent=pagado?"¡Pagado! Ya quedó.":pend?"":
-    vencido?(c.renovacionesRestantes?"El QR venció. Genera uno nuevo.":"Este cobro ya no puede generar más códigos. Escríbele a la tienda."):"Revisando tu pago…";
+    vencido?(c.renovacionesRestantes?"El QR venció. Genera uno nuevo.":"Este cobro ya no puede generar más códigos. Escríbele a la tienda."):
+    c.estado==="CANCELADO"?"Este pedido se canceló. No pagues: si ya pagaste, la tienda te devolverá tu dinero.":"Revisando tu pago…";
   if(pend) reloj();
 }
 $("push").onsubmit=async ev=>{ev.preventDefault();

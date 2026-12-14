@@ -117,6 +117,8 @@ class YaQuedoStack(Stack):
         # Bloque del pedido en el admin de Shopify (autenticado con el ID token de Shopify).
         ruta("/admin/orders/{orderId}", apigw.HttpMethod.GET, pay_api, "AdminPedido")
         ruta("/admin/orders/{orderId}/verify", apigw.HttpMethod.POST, pay_api, "AdminVerificar")
+        ruta("/admin/export", apigw.HttpMethod.POST, pay_api, "AdminExportar")
+        ruta("/admin/export/{firma}", apigw.HttpMethod.GET, pay_api, "AdminCsv")
 
         events.Rule(
             self, "Barrido", schedule=events.Schedule.rate(Duration.minutes(5)),

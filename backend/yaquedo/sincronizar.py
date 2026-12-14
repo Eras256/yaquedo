@@ -72,6 +72,16 @@ def duplicado(cargo: dict, pago) -> None:
             log.exception("Shopify falló al marcar duplicado el cargo %s", cargo["chargeId"])
 
 
+def pedido_cancelado(cargo: dict, pago) -> None:
+    destino = _tienda(cargo["shop"])
+    if destino and cargo.get("orderId"):
+        try:
+            _en_shopify(cargo["shop"], destino, shopify.marcar_pago_cancelado, cargo["orderId"], pago.monto,
+                        pago.tracking_key)
+        except Exception:
+            log.exception("Shopify falló al anotar el pago al pedido cancelado %s", cargo["chargeId"])
+
+
 def monto_distinto(cargo: dict, pago) -> None:
     destino = _tienda(cargo["shop"])
     if destino and cargo.get("orderId"):

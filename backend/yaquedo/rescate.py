@@ -16,11 +16,11 @@ TIPO = {"API_CODI_QR": "codi.qr.payment_received", "API_CODI_PN": "codi.pn.payme
 
 
 def abiertos(cargos: list[dict], ahora: int | None = None) -> dict[str, dict]:
-    """Cobros que pudieron pagarse sin que nos enteráramos: pendientes o vencidos de las últimas 48 h."""
+    """Cobros que pudieron pagarse sin que nos enteráramos: pendientes, vencidos o cancelados de las últimas 48 h."""
     ahora = ahora or int(time.time())
     return {
         c["chargeId"]: c for c in cargos
-        if c["status"] in ("PENDIENTE", "VENCIDO") and int(c.get("creado", 0)) >= ahora - VENTANA
+        if c["status"] in ("PENDIENTE", "VENCIDO", "CANCELADO") and int(c.get("creado", 0)) >= ahora - VENTANA
     }
 
 

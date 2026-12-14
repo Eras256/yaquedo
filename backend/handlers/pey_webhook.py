@@ -31,6 +31,11 @@ def procesar(shop: str, payload: dict) -> Resultado:
             sincronizar.duplicado(cargo, pago)
         else:
             resultado = Resultado.YA_PROCESADO
+    elif resultado == Resultado.PEDIDO_CANCELADO:
+        if datos.agregar_a_conjunto(cargo["chargeId"], "pagosPedidoCancelado", pago.transaction_id or "sin-id"):
+            sincronizar.pedido_cancelado(cargo, pago)
+        else:
+            resultado = Resultado.YA_PROCESADO
     elif resultado == Resultado.MONTO_DISTINTO:
         if datos.marcar_monto_distinto(cargo["chargeId"], pago.transaction_id or "sin-id"):
             sincronizar.monto_distinto(cargo, pago)

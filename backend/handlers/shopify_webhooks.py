@@ -1,4 +1,4 @@
-"""POST /webhooks/shopify: HMAC X-Shopify-Hmac-Sha256, orders/create, app/uninstalled y cumplimiento."""
+"""POST /webhooks/shopify: HMAC X-Shopify-Hmac-Sha256, orders/create, orders/cancelled, app/uninstalled y cumplimiento."""
 
 import json
 import logging
@@ -53,6 +53,12 @@ def handler(event, context):
         if tema == "orders/create":
             datos.asegurar_shop(shop, h["x-shopify-shop-domain"])
             resultado = orden_creada(shop, payload)
+        elif tema == "orders/cancelled":
+            cargo = datos.cargo_por_pedido(shop, str(payload.get("id", "")))
+            if not cargo:
+                resultado = "SIN_COBRO"
+            else:
+                resultado = "COBRO_CERRADO" if datos.marcar_cancelado(cargo["chargeId"]) else "YA_PAGADO_ANOTADO"
         elif tema == "app/uninstalled":
             registro = datos.obtener_shop(shop) or {"shopId": shop}
             datos.guardar_shop(registro | {"estado": "DESINSTALADA"})
