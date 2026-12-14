@@ -210,12 +210,35 @@ def cargos_sin_token() -> list[dict]:
 def renovar_qr(charge_id: str, qr_id: str, qr_string: str, expira: int) -> bool:
     return _condicional(lambda: charges().update_item(
         Key={"chargeId": charge_id},
-        UpdateExpression="SET #s = :p, qrString = :q, expiresAt = :e, codiQrId = :id ADD codiQrIds :ids",
+        UpdateExpression="SET #s = :p, qrString = :q, expiresAt = :e, codiQrId = :id ADD codiQrIds :ids, renovaciones :uno",
         ConditionExpression="#s IN (:p, :v)",
         ExpressionAttributeNames={"#s": "status"},
         ExpressionAttributeValues={
-            ":p": "PENDIENTE", ":v": "VENCIDO", ":q": qr_string, ":e": expira, ":id": qr_id, ":ids": {qr_id},
+            ":p": "PENDIENTE", ":v": "VENCIDO", ":q": qr_string, ":e": expira, ":id": qr_id, ":ids": {qr_id}, ":uno": 1,
         },
+    ))
+
+
+def reservar_consulta(charge_id: str, ahora: int, cada: int) -> bool:
+    """Una consulta a pey por cobro cada `cada` segundos, aunque haya varias pestañas abiertas."""
+    return _condicional(lambda: charges().update_item(
+        Key={"chargeId": charge_id},
+        UpdateExpression="SET ultimaConsulta = :a",
+        ConditionExpression="attribute_not_exists(ultimaConsulta) OR ultimaConsulta <= :antes",
+        ExpressionAttributeValues={":a": ahora, ":antes": ahora - cada},
+    ))
+
+
+def reservar_push(charge_id: str, ahora: int, cada: int, maximo: int) -> bool:
+    """Máximo `maximo` cobros al celular por cargo y uno cada `cada` segundos."""
+    return _condicional(lambda: charges().update_item(
+        Key={"chargeId": charge_id},
+        UpdateExpression="SET ultimoPush = :a ADD pushEnviados :uno",
+        ConditionExpression=(
+            "(attribute_not_exists(ultimoPush) OR ultimoPush <= :antes) "
+            "AND (attribute_not_exists(pushEnviados) OR pushEnviados < :max)"
+        ),
+        ExpressionAttributeValues={":a": ahora, ":antes": ahora - cada, ":uno": 1, ":max": maximo},
     ))
 
 

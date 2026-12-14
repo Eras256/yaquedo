@@ -275,16 +275,27 @@ function Estado({cargo, api, onCargo}) {
 
   if (cargo.estado === 'PAGADO') {
     return (
-      <s-banner tone="success" heading="¡Pago recibido! Ya quedó.">
-        <s-paragraph>
-          La tienda ya tiene tu pago de {monto}
-          {pedido}. No tienes que hacer nada más.
-        </s-paragraph>
-      </s-banner>
+      <s-stack gap="base">
+        <s-banner tone="success" heading="¡Pago recibido! Ya quedó.">
+          <s-paragraph>
+            La tienda ya tiene tu pago de {monto}
+            {pedido}. No tienes que hacer nada más.
+          </s-paragraph>
+        </s-banner>
+        {cargo.pagosDobles > 0 && (
+          <s-banner tone="warning" heading={`Recibimos ${cargo.pagosDobles + 1} pagos por este pedido`}>
+            <s-paragraph>
+              No pagues otra vez. La tienda ya sabe que pagaste de más y te devolverá la diferencia.
+            </s-paragraph>
+          </s-banner>
+        )}
+      </s-stack>
     );
   }
 
-  if (cargo.estado === 'VENCIDO') return <Vencido monto={monto} api={api} onCargo={onCargo} />;
+  if (cargo.estado === 'VENCIDO') {
+    return <Vencido cargo={cargo} monto={monto} api={api} onCargo={onCargo} />;
+  }
 
   if (cargo.estado === 'PENDIENTE') {
     return <Pendiente cargo={cargo} monto={monto} pedido={pedido} api={api} />;
@@ -300,8 +311,22 @@ function Estado({cargo, api, onCargo}) {
   );
 }
 
+// Cuenta regresiva: el servidor manda los segundos que le quedan al QR en cada consulta;
+// entre consultas, restamos aquí cada segundo.
+function useCuentaRegresiva(segundos) {
+  const [quedan, setQuedan] = useState(segundos || 0);
+  useEffect(() => {
+    const fin = Date.now() + (segundos || 0) * 1000;
+    setQuedan(Math.max(0, Math.round((fin - Date.now()) / 1000)));
+    const t = setInterval(() => setQuedan(Math.max(0, Math.round((fin - Date.now()) / 1000))), 1000);
+    return () => clearInterval(t);
+  }, [segundos]);
+  return `${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, '0')}`;
+}
+
 function Pendiente({cargo, monto, pedido, api}) {
-  const minutos = Math.max(1, Math.ceil((cargo.expiraEn || 0) / 60));
+  const reloj = useCuentaRegresiva(cargo.expiraEn);
+  const [pushHecho, setPushHecho] = useState(false);
   return (
     <s-stack gap="base">
       <s-heading>
@@ -316,16 +341,22 @@ function Pendiente({cargo, monto, pedido, api}) {
         <s-qr-code content={cargo.qrString} accessibilityLabel={`Código QR para pagar ${monto}`} />
       )}
       <s-text>
-        Esperando tu pago… El código vence en {minutos} {minutos === 1 ? 'minuto' : 'minutos'}. Esta
-        sección se actualiza sola.
+        Esperando tu pago… El código vence en {reloj}. Si vence, te damos uno nuevo solo. Esta sección
+        se actualiza sola.
       </s-text>
       <s-divider />
-      <Celular api={api} />
+      {pushHecho ? (
+        <s-banner tone="success" heading="Te mandamos el cobro a la app de tu banco">
+          <s-paragraph>Acéptalo ahí. No escanees también el QR, para no pagar dos veces.</s-paragraph>
+        </s-banner>
+      ) : (
+        <Celular api={api} onEnviado={() => setPushHecho(true)} />
+      )}
     </s-stack>
   );
 }
 
-function Celular({api}) {
+function Celular({api, onEnviado}) {
   const [telefono, setTelefono] = useState('');
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState(null); // {tono, texto}
@@ -348,7 +379,7 @@ function Celular({api}) {
       });
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
-        setAviso({tono: 'success', texto: 'Listo. Abre la app de tu banco para aceptar el cobro.'});
+        onEnviado();
       } else {
         setAviso({tono: 'critical', texto: j.error || 'No se pudo enviar el cobro. Intenta de nuevo.'});
       }
@@ -379,9 +410,22 @@ function Celular({api}) {
   );
 }
 
-function Vencido({monto, api, onCargo}) {
+// Si el QR vence con el cliente todavía en la página, damos uno nuevo sin que tenga que
+// pedirlo, hasta 3 veces por visita. Después queda el botón.
+let renovacionesAutomaticas = 0;
+const MAXIMO_AUTOMATICAS = 3;
+
+function Vencido({cargo, monto, api, onCargo}) {
   const [generando, setGenerando] = useState(false);
   const [error, setError] = useState('');
+  const quedan = cargo.renovacionesRestantes ?? 1;
+
+  useEffect(() => {
+    if (quedan > 0 && renovacionesAutomaticas < MAXIMO_AUTOMATICAS) {
+      renovacionesAutomaticas += 1;
+      renovar();
+    }
+  }, []);
 
   async function renovar() {
     setGenerando(true);
@@ -399,10 +443,20 @@ function Vencido({monto, api, onCargo}) {
     }
   }
 
+  if (quedan <= 0) {
+    return (
+      <s-banner tone="warning" heading="Este cobro ya no puede generar más códigos">
+        <s-paragraph>Escríbele a la tienda para terminar tu compra de {monto}.</s-paragraph>
+      </s-banner>
+    );
+  }
+
   return (
     <s-stack gap="base">
       <s-banner tone="warning" heading="El código QR venció">
-        <s-paragraph>Genera uno nuevo para pagar {monto} desde la app de tu banco.</s-paragraph>
+        <s-paragraph>
+          {generando ? 'Generando uno nuevo…' : `Genera uno nuevo para pagar ${monto} desde la app de tu banco.`}
+        </s-paragraph>
       </s-banner>
       <s-button variant="primary" loading={generando} onClick={renovar}>
         Generar un QR nuevo

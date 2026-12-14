@@ -39,6 +39,26 @@ def como_webhook(tx: dict) -> dict | None:
     }}
 
 
+def de_qr(tx: dict, codi_qr_id: str) -> dict | None:
+    """GET /transaction/codi/qr/{id} no trae payableType ni payableId: el QR es el que consultamos."""
+    return como_webhook(tx | {"payableType": "API_CODI_QR", "payableId": codi_qr_id})
+
+
+def del_cobro(cargo: dict, api_key: str) -> list[dict]:
+    """Pagos en pey de los QR y cobros al celular de este cargo."""
+    payloads = []
+    for qr in sorted(cargo.get("codiQrIds") or set()):
+        for tx in pey.consultar_qr(api_key, qr).get("items") or []:
+            p = de_qr(tx, qr)
+            if p:
+                payloads.append(p)
+    for tid in sorted(cargo.get("pushIds") or set()):
+        p = como_webhook(pey.consultar_transaccion(api_key, tid))
+        if p:
+            payloads.append(p)
+    return payloads
+
+
 def pagos_perdidos(shop: str, api_key: str, ids_abiertos: set[str]) -> list[dict]:
     """Payloads de pagos en pey cuyo chargeId sigue abierto aquí."""
     encontrados, siguiente = [], None

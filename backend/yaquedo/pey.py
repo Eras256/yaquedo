@@ -69,5 +69,10 @@ def transacciones(api_key: str, next_token: str | None = None) -> dict:
     return _llamar("GET", ruta, api_key)
 
 
+def consultar_transaccion(api_key: str, transaction_id: str) -> dict:
+    return _llamar("GET", f"/transaction/{urllib.parse.quote(transaction_id)}", api_key)
+
+
 def consultar_qr(api_key: str, codi_qr_id: str) -> dict:
-    return _llamar("GET", f"/transaction/codi/qr/{codi_qr_id}", api_key)
+    """GET /transaction/codi/qr/{id} -> {items: [hasta 20 transacciones], nextToken}."""
+    return _llamar("GET", f"/transaction/codi/qr/{urllib.parse.quote(codi_qr_id)}", api_key)
