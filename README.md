@@ -19,12 +19,21 @@ El pago es real ($0.01) y va a la cuenta de prueba que publica pey. Las instrucc
 
 ### Ya lo probamos con dinero real
 
-El 14 de diciembre de 2026 pagamos el pedido #1003 ($0.01 MXN) con CoDi desde la app de Banamex. En segundos, sin que nadie tocara nada:
+El 14 de diciembre de 2026 compramos el producto de prueba (pedido #1004, $0.01 MXN) y lo pagamos con CoDi desde la app de Banamex. En segundos, sin que nadie tocara nada:
 
+- la página de "Gracias" mostró el QR y, al pagar, cambió sola a "¡Pago recibido! Ya quedó.";
 - pey mandó `codi.qr.payment_received` y la firma se verificó;
-- el pedido quedó **Pagado** en Shopify, con la etiqueta `codi-pagado`;
-- la nota del pedido guardó la clave de rastreo (0859…4863);
-- la cronología dice "Ya Quedó marcó manualmente $0.01 MXN como pagado por Paga desde la app de tu banco (CoDi)".
+- el pedido quedó **Pagado** en Shopify, con la etiqueta `codi-pagado` y la clave de rastreo en la nota (0859…4861).
+
+| 1. Después de comprar | 2. En la app del banco | 3. Pago hecho | 4. La página cambia sola |
+| --- | --- | --- | --- |
+| ![QR en la página de Gracias](docs/1-gracias-qr.png) | ![Confirmación del cobro CoDi en la app del banco](docs/4-banco-confirmar.png) | ![Operación exitosa en la app del banco](docs/6-banco-exitosa.png) | ![Pago recibido en la página de Gracias](docs/2-gracias-pagado.png) |
+
+Lo que ve la tienda, sin haber hecho nada:
+
+![Pedido #1004 pagado en el admin de Shopify](docs/3-admin-pedido.png)
+
+Las capturas tienen tapados el correo del cliente, la cuenta de origen, el número de autorización y parte de la clave de rastreo. La cuenta de destino es la cuenta de prueba que publica pey.
 
 ### Dónde está cada requisito
 
@@ -55,7 +64,7 @@ El 14 de diciembre de 2026 pagamos el pedido #1003 ($0.01 MXN) con CoDi desde la
 | `infra/` | AWS CDK en Python: un stack con API Gateway, Lambdas y DynamoDB |
 | `backend/` | Lambdas en Python 3.12 y sus pruebas (`pytest`) |
 | `shopify-app/` | App de Shopify (Shopify CLI) y extensión de la página de "Gracias" |
-| `docs/` | Capturas de la prueba con dinero real (se agregan antes de la entrega) |
+| `docs/` | Capturas de la prueba con dinero real del 14-dic-2026 |
 
 ## Reglas de seguridad
 
