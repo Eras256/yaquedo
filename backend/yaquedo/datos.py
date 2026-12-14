@@ -5,7 +5,7 @@ import os
 import time
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
 TTL_EVENTOS = 30 * 24 * 3600
@@ -111,6 +111,39 @@ def cargos_pendientes() -> list[dict]:
 def cargos_vencidos() -> list[dict]:
     r = charges().query(IndexName="porEstado", KeyConditionExpression=Key("status").eq("VENCIDO"))
     return r.get("Items", [])
+
+
+def cargos_cancelados() -> list[dict]:
+    r = charges().query(IndexName="porEstado", KeyConditionExpression=Key("status").eq("CANCELADO"))
+    return r.get("Items", [])
+
+
+def cargos_de_tienda(shop: str) -> list[dict]:
+    """Para el CSV de contabilidad. Scan con filtro: la tabla es chica y es una descarga a mano."""
+    items, kwargs = [], {"FilterExpression": Attr("shop").eq(shop)}
+    while True:
+        r = charges().scan(**kwargs)
+        items += r.get("Items", [])
+        if "LastEvaluatedKey" not in r:
+            return items
+        kwargs["ExclusiveStartKey"] = r["LastEvaluatedKey"]
+
+
+def marcar_cancelado(charge_id: str) -> bool:
+    """El pedido se canceló en Shopify. Si no estaba pagado, el cobro se cierra (no más QR ni push);
+    si ya estaba pagado, se queda PAGADO y solo se anota, porque la devolución es del flujo de Shopify."""
+    cerrado = _condicional(lambda: charges().update_item(
+        Key={"chargeId": charge_id},
+        UpdateExpression="SET #s = :c, pedidoCancelado = :si",
+        ConditionExpression="#s IN (:p, :v, :md)",
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={":c": "CANCELADO", ":si": True, ":p": "PENDIENTE", ":v": "VENCIDO",
+                                   ":md": "MONTO_DISTINTO"},
+    ))
+    if not cerrado:
+        charges().update_item(Key={"chargeId": charge_id}, UpdateExpression="SET pedidoCancelado = :si",
+                              ExpressionAttributeValues={":si": True})
+    return cerrado
 
 
 def tiendas() -> list[dict]:

@@ -27,7 +27,7 @@ def _renovar_tokens(ahora: int) -> int:
 
 def _rescatar(ahora: int) -> list[str]:
     por_tienda: dict[str, set[str]] = {}
-    for cid, c in rescate.abiertos(datos.cargos_pendientes() + datos.cargos_vencidos(), ahora).items():
+    for cid, c in rescate.abiertos(datos.cargos_pendientes() + datos.cargos_vencidos() + datos.cargos_cancelados(), ahora).items():
         por_tienda.setdefault(c["shop"], set()).add(cid)
     resultados = []
     for shop, ids in por_tienda.items():

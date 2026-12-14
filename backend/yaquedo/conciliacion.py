@@ -16,6 +16,7 @@ class Resultado(StrEnum):
     MONTO_DISTINTO = "MONTO_DISTINTO"
     DESCONOCIDO = "DESCONOCIDO"
     IGNORADO = "IGNORADO"
+    PEDIDO_CANCELADO = "PEDIDO_CANCELADO"
 
 
 @dataclass(frozen=True)
@@ -73,8 +74,11 @@ def conciliar(cargo: dict | None, pago: Pago) -> Resultado:
         pago.transaction_id == cargo.get("transactionId")
         or pago.transaction_id in cargo.get("pagosDuplicados", set())
         or pago.transaction_id in cargo.get("pagosMontoDistinto", set())
+        or pago.transaction_id in cargo.get("pagosPedidoCancelado", set())
     ):
         return Resultado.YA_PROCESADO
+    if cargo["status"] == "CANCELADO":
+        return Resultado.PEDIDO_CANCELADO
     if cargo["status"] == "PAGADO":
         return Resultado.DUPLICADO
     if centavos(cargo["amount"]) != pago.monto:

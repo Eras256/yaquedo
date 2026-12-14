@@ -92,6 +92,14 @@ def marcar_duplicado(dominio: str, token: str, order_id: str, transaction_id: st
     )
 
 
+def marcar_pago_cancelado(dominio: str, token: str, order_id: str, monto, tracking_key: str) -> None:
+    gid = _gid(order_id)
+    _etiquetar(dominio, token, gid, "codi-pago-pedido-cancelado")
+    _agregar_nota(dominio, token, gid,
+                  f"Pago CoDi de {monto} a un pedido CANCELADO (rastreo {tracking_key or 'sin dato'}). "
+                  "Devolver por SPEI al cliente.")
+
+
 def marcar_monto_distinto(dominio: str, token: str, order_id: str, monto, tracking_key: str) -> None:
     gid = _gid(order_id)
     _etiquetar(dominio, token, gid, "codi-monto-distinto")

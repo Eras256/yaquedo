@@ -3,9 +3,15 @@
 Los datos para devolver un pago doble (monto, banco, últimos 4 de la CLABE, clave de rastreo)
 se leen de pey en cada consulta y no se guardan en nuestra base."""
 
+import base64
+import csv
+import hashlib
+import hmac
+import io
 import logging
+import urllib.parse
 
-from yaquedo import datos, pey, secretos
+from yaquedo import pey, secretos
 from yaquedo.firmas import firmar_token
 
 log = logging.getLogger()
@@ -45,11 +51,29 @@ def _pago(api_key: str, transaction_id: str) -> dict:
     }
 
 
+def _compartir(cargo: dict, link: str) -> dict:
+    """Mensaje listo para que la tienda mande el link por el canal que use con su cliente.
+    No guardamos el celular ni el correo del cliente: la tienda los elige en su propia app."""
+    pedido = f" #{cargo['numeroPedido']}" if cargo.get("numeroPedido") else ""
+    texto = (f"Hola. Para terminar tu pedido{pedido} de ${cargo['amount']} MXN, págalo con CoDi desde la app "
+             f"de tu banco aquí: {link}")
+    q = urllib.parse.quote
+    return {
+        "texto": texto,
+        "whatsapp": f"https://wa.me/?text={q(texto)}",
+        "correo": f"mailto:?subject={q(f'Tu pedido{pedido}: paga con CoDi')}&body={q(texto)}",
+        "sms": f"sms:?&body={q(texto)}",
+    }
+
+
 def vista(cargo: dict, api_url: str) -> dict:
     api_key = secretos.pey_api_key(cargo["shop"])
     dobles = sorted(cargo.get("pagosDuplicados") or ())
     distintos = sorted(cargo.get("pagosMontoDistinto") or ())
+    cancelados = sorted(cargo.get("pagosPedidoCancelado") or ())
     token = firmar_token(cargo["chargeId"], secretos.llave_tokens())
+    link = f"{api_url}/pagar/{token}" if cargo["status"] in ("PENDIENTE", "VENCIDO") else None
+    principal = _pago(api_key, cargo.get("transactionId")) if api_key and cargo.get("transactionId") else None
     return {
         "estado": cargo["status"],
         "monto": str(cargo["amount"]),
@@ -60,5 +84,56 @@ def vista(cargo: dict, api_url: str) -> dict:
         "cobrosAlCelular": len(cargo.get("pushIds") or ()),
         "pagosDobles": [_pago(api_key, t) for t in dobles] if api_key else [],
         "pagosMontoDistinto": [_pago(api_key, t) for t in distintos] if api_key else [],
-        "linkDePago": f"{api_url}/pagar/{token}" if cargo["status"] != "PAGADO" else None,
+        "pagosPedidoCancelado": [_pago(api_key, t) for t in cancelados] if api_key else [],
+        "pedidoCancelado": bool(cargo.get("pedidoCancelado")),
+        "pago": principal,
+        "linkDePago": link,
+        "compartir": _compartir(cargo, link) if link else None,
     }
+
+
+# CSV de contabilidad ---------------------------------------------------------
+# El bloque pide el enlace con su ID token (POST /admin/export) y lo abre: el enlace dura 5 minutos
+# y está firmado con la llave de tokens, así que no hace falta sesión para descargarlo.
+
+VIGENCIA_CSV = 300
+
+
+def _firma_csv(shop: str, vence: int, llave: str) -> str:
+    d = hmac.new(llave.encode(), f"csv:{shop}:{vence}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(d).decode().rstrip("=")[:32]
+
+
+def enlace_csv(shop: str, llave: str, ahora: int) -> str:
+    vence = ahora + VIGENCIA_CSV
+    return f"{shop}.{vence}.{_firma_csv(shop, vence, llave)}"
+
+
+def leer_enlace_csv(valor: str, llave: str, ahora: int) -> str | None:
+    shop, _, resto = (valor or "").partition(".")
+    vence, _, firma = resto.partition(".")
+    if not shop or not vence.isdigit() or int(vence) < ahora:
+        return None
+    return shop if hmac.compare_digest(firma, _firma_csv(shop, int(vence), llave)) else None
+
+
+COLUMNAS = ["pedido", "monto_mxn", "estado", "pagado_el", "clave_de_rastreo", "id_transaccion_pey",
+            "pagos_dobles", "pagos_monto_distinto", "pagos_a_pedido_cancelado", "qr_generados", "cobros_al_celular",
+            "creado"]
+
+
+def csv_de_pagos(cargos: list[dict]) -> str:
+    """Una fila por cobro CoDi, para cuadrar con el estado de cuenta. Sin datos del cliente."""
+    from datetime import datetime, timezone
+    salida = io.StringIO()
+    w = csv.writer(salida)
+    w.writerow(COLUMNAS)
+    for c in sorted(cargos, key=lambda c: int(c.get("creado", 0)), reverse=True):
+        w.writerow([
+            c.get("numeroPedido", ""), str(c.get("amount", "")), c.get("status", ""), c.get("datePaid") or "",
+            c.get("trackingKey") or "", c.get("transactionId") or "",
+            len(c.get("pagosDuplicados") or ()), len(c.get("pagosMontoDistinto") or ()),
+            len(c.get("pagosPedidoCancelado") or ()), len(c.get("codiQrIds") or ()), len(c.get("pushIds") or ()),
+            datetime.fromtimestamp(int(c.get("creado", 0)), tz=timezone.utc).isoformat(timespec="seconds"),
+        ])
+    return "\ufeff" + salida.getvalue()

@@ -27,7 +27,7 @@ api_version = "2026-10"
 
 # Las firma Shopify con el secreto de la app; las recibe backend/handlers/shopify_webhooks.py.
 [[webhooks.subscriptions]]
-topics = ["orders/create", "app/uninstalled"]
+topics = ["orders/create", "orders/cancelled", "app/uninstalled"]
 uri = "https://API_URL_DEL_STACK/webhooks/shopify"
 
 [[webhooks.subscriptions]]

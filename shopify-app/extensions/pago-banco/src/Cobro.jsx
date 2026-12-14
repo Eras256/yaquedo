@@ -301,6 +301,14 @@ function Estado({cargo, api, onCargo}) {
     return <Pendiente cargo={cargo} monto={monto} pedido={pedido} api={api} />;
   }
 
+  if (cargo.estado === 'CANCELADO') {
+    return (
+      <s-banner tone="warning" heading="Este pedido se canceló">
+        <s-paragraph>No pagues. Si ya pagaste, la tienda te devolverá tu dinero por transferencia.</s-paragraph>
+      </s-banner>
+    );
+  }
+
   // MONTO_DISTINTO u otro estado: que nadie pague dos veces.
   return (
     <s-banner tone="info" heading="Estamos revisando tu pago">

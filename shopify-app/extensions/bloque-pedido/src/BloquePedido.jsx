@@ -15,6 +15,7 @@ const ESTADOS = {
   PENDIENTE: {tono: 'attention', texto: 'Esperando el pago'},
   VENCIDO: {tono: 'warning', texto: 'QR vencido, sin pago'},
   MONTO_DISTINTO: {tono: 'critical', texto: 'Pagó otro monto'},
+  CANCELADO: {tono: 'info', texto: 'Pedido cancelado, cobro cerrado'},
 };
 
 function idPedido() {
@@ -26,6 +27,7 @@ function Bloque() {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState('');
   const [verificando, setVerificando] = useState(false);
+  const [csv, setCsv] = useState(null); // null | 'cargando' | url
   const id = idPedido();
 
   async function pedir(metodo) {
@@ -44,6 +46,19 @@ function Bloque() {
       .then((j) => setDatos(j || {sinCobro: true}))
       .catch((e) => setError(e.message));
   }, [id]);
+
+  async function pedirCsv() {
+    setCsv('cargando');
+    try {
+      const r = await fetch('/admin/export', {method: 'POST'});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'No pudimos preparar el archivo.');
+      setCsv(j.url);
+    } catch (e) {
+      setCsv(null);
+      setError(e.message);
+    }
+  }
 
   async function verificar() {
     setVerificando(true);
@@ -95,6 +110,40 @@ function Bloque() {
           </s-text>
         )}
 
+        {datos.pago?.disponible && (
+          <s-stack gap="small">
+            <s-text>
+              Pagó desde {datos.pago.banco}
+              {datos.pago.cuenta ? ` ${datos.pago.cuenta}` : ''}.
+            </s-text>
+            <s-text tone="subdued">
+              Para buscarlo en el CEP de Banxico: fecha {soloFecha(datos.pago.fecha)}, clave de rastreo{' '}
+              {datos.pago.claveRastreo}, emisor {datos.pago.banco}, monto ${datos.pago.monto}; receptor y cuenta
+              beneficiaria son los de tu cuenta CoDi en pey.
+            </s-text>
+            <s-link href="https://www.banxico.org.mx/cep/" target="_blank">
+              Abrir el CEP de Banxico
+            </s-link>
+          </s-stack>
+        )}
+
+        {datos.pedidoCancelado && datos.estado === 'PAGADO' && (
+          <s-banner tone="info" heading="Este pedido se canceló después de pagarse">
+            <s-paragraph>Devuelve el pago desde Shopify o por transferencia, como hagas tus reembolsos.</s-paragraph>
+          </s-banner>
+        )}
+
+        {datos.pagosPedidoCancelado.length > 0 && (
+          <s-banner tone="warning" heading="Llegó un pago a este pedido cancelado">
+            <s-stack gap="small">
+              <s-paragraph>No se marcó como pagado. Devuélvelo desde tu banco o la app de pey:</s-paragraph>
+              {datos.pagosPedidoCancelado.map((p, i) => (
+                <Pago key={i} pago={p} />
+              ))}
+            </s-stack>
+          </s-banner>
+        )}
+
         {datos.pagosDobles.length > 0 && (
           <s-banner tone="warning" heading={`El cliente pagó ${datos.pagosDobles.length + 1} veces`}>
             <s-stack gap="small">
@@ -119,12 +168,24 @@ function Bloque() {
           </s-banner>
         )}
 
-        {datos.linkDePago && (
+        {datos.compartir && (
           <s-stack gap="small">
-            <s-text>Si el cliente no terminó de pagar, mándale su página de pago:</s-text>
-            <s-link href={datos.linkDePago} target="_blank">
-              Abrir la página de pago del cliente
-            </s-link>
+            <s-text>Si el cliente no terminó de pagar, mándale su link de pago:</s-text>
+            <s-stack direction="inline" gap="small">
+              <s-button href={datos.compartir.whatsapp} target="_blank">
+                WhatsApp
+              </s-button>
+              <s-button href={datos.compartir.correo} target="_blank">
+                Correo
+              </s-button>
+              <s-button href={datos.compartir.sms} target="_blank">
+                SMS
+              </s-button>
+              <s-button href={datos.linkDePago} target="_blank" variant="tertiary">
+                Ver la página
+              </s-button>
+            </s-stack>
+            <s-text tone="subdued">{datos.linkDePago}</s-text>
           </s-stack>
         )}
 
@@ -137,6 +198,15 @@ function Bloque() {
         <s-text tone="subdued">
           QR generados: {datos.qrGenerados} · Cobros al celular: {datos.cobrosAlCelular}
         </s-text>
+        {typeof csv === 'string' && csv.startsWith('http') ? (
+          <s-link href={csv} target="_blank">
+            Descargar el CSV (el enlace dura 5 minutos)
+          </s-link>
+        ) : (
+          <s-button variant="tertiary" loading={csv === 'cargando'} onClick={pedirCsv}>
+            Pagos CoDi de la tienda en CSV, para tu contabilidad
+          </s-button>
+        )}
       </s-stack>
     </s-admin-block>
   );
@@ -151,6 +221,12 @@ function Pago({pago}) {
       {pago.fecha ? ` · ${fecha(pago.fecha)}` : ''}
     </s-text>
   );
+}
+
+function soloFecha(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return iso || 'sin dato';
+  return d.toLocaleDateString('es-MX', {timeZone: 'America/Mexico_City', dateStyle: 'medium'});
 }
 
 function fecha(iso) {
