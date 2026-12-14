@@ -144,7 +144,9 @@ h2{font-size:clamp(30px,4vw,44px);line-height:1.08;letter-spacing:-.03em;margin:
 .tags span{font-size:12px;border-radius:6px;padding:3px 8px;background:#EEF0EC;color:var(--ink2);font-weight:600}
 .tags span.new{background:var(--ink);color:#fff}
 .note{font-size:13px;color:var(--mute);margin-top:14px}
-.realdemo{margin-top:22px;border:1px dashed #A9D8BD;background:#F6FBF8;border-radius:14px;padding:16px 18px;font-size:15px;color:var(--ink2)}
+.realdemo{margin-top:22px;border:1px dashed #A9D8BD;background:#F6FBF8;border-radius:14px;padding:16px 18px;font-size:15px;color:var(--ink2);display:flex;gap:18px;align-items:center;justify-content:space-between}
+.realdemo .btn{flex:none}
+@media(max-width:700px){.realdemo{flex-direction:column;align-items:flex-start}}
 
 /* flujo */
 .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:0;counter-reset:f;position:relative}
@@ -323,7 +325,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
         </div>
       </div>
     </div>
-    <div class="realdemo"><b>¿Quieres pagar de verdad?</b> La tienda de demo cobra $0.01 MXN con CoDi real. Su dirección y contraseña van en el formulario de la entrega del hackatón. Los pasos están en la <a href="https://github.com/yaquedo-mx/yaquedo#para-revisores">guía para revisores</a>.</div>
+    <div class="realdemo"><div><b>¿Quieres pagar de verdad?</b> La tienda de demo cobra $0.01 MXN con CoDi real. Shopify le pone contraseña a las tiendas de prueba: va en el formulario de la entrega del hackatón. Los pasos están en la <a href="https://github.com/yaquedo-mx/yaquedo#para-revisores">guía para revisores</a>.</div><a class="btn p" href="https://yaquedo-demo.myshopify.com/" target="_blank" rel="noopener">Abrir la tienda de demo</a></div>
   </div>
 </section>
 
