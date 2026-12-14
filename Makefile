@@ -22,4 +22,4 @@ synth: build
 	cd infra && CDK_DEFAULT_REGION=$(REGION) $(CDK) synth --quiet
 
 deploy: build
-	cd infra && CDK_DEFAULT_REGION=$(REGION) $(CDK) deploy --require-approval never
+	cd infra && CDK_DEFAULT_REGION=$(REGION) $(CDK) deploy --require-approval never $(CDK_ARGS)
