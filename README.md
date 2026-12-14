@@ -81,7 +81,7 @@ Cada cobro lleva en `metadata.externalMetadata` la tienda, el pedido y el id del
 ### Qué no hace (todavía)
 
 - Se instala con OAuth en cualquier tienda de nuestra organización. Para tiendas de otras organizaciones falta la revisión del App Store de Shopify (ver [Instalación en cada tienda](#instalación-en-cada-tienda)).
-- Si un cobro vence, pey no manda aviso. Un barrido cada 5 minutos lo marca como vencido por la hora, sin consultar a pey, y el cliente puede pedir un QR nuevo.
+- Si un cobro vence, pey no manda aviso. El barrido de cada 5 minutos primero le pregunta a pey si hubo un pago que no avisó; si no lo hubo, lo marca como vencido por la hora y el cliente puede pedir un QR nuevo. Si el pago llega después, el barrido igual lo encuentra.
 - En la demo, el dinero va a la cuenta de prueba de pey, no a una tienda real.
 - Nunca registra CLABEs (no llama a `POST /bank-account`) y nunca recibe ni guarda el dinero: va directo del banco del cliente a la cuenta de la tienda.
 
@@ -142,7 +142,7 @@ En el cobro rápido por WhatsApp, los dos primeros pasos cambian: la tienda escr
 3. La extensión muestra el QR y, en el celular, un campo para recibir el cobro por push (`POST /codi/pn`).
 4. pey manda `codi.qr.payment_received` o `codi.pn.payment_received` a `/webhooks/pey/<tienda>`. Se verifica con Standard Webhooks y se deduplica por `webhook-id`.
 5. Se concilia por ids y `externalMetadata` (nunca por el concepto) y se llama a `orderMarkAsPaid`, con la etiqueta `codi-pagado` y la clave de rastreo en la nota.
-6. Un barrido cada 5 minutos marca los cobros vencidos (pey no avisa cuando un cobro vence) y reintenta lo que Shopify no aceptó.
+6. Un barrido cada 5 minutos le pregunta a pey por pagos cuyo aviso no llegó (`GET /transaction/api-key`) y los procesa igual que un aviso. Después marca los cobros vencidos (pey no avisa cuando un cobro vence) y reintenta lo que Shopify no aceptó.
 
 ## Desplegar
 
