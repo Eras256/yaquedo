@@ -34,6 +34,16 @@ def externos(aws, monkeypatch):
     monkeypatch.setattr("yaquedo.shopify.marcar_monto_distinto", lambda *a: llamadas["monto"].append(a))
     monkeypatch.setattr("yaquedo.shopify.guardar_token", lambda *a: llamadas["token"].append(a))
     monkeypatch.setattr("yaquedo.pey.transacciones", lambda *a: {"items": llamadas.get("pey_tx", []), "nextToken": None})
+    # Confirmación independiente del aviso: por defecto pey tiene la transacción PAGADA por el monto que llega.
+    llamadas["confirmar"] = []
+
+    def consultar_transaccion(api_key, transaction_id):
+        llamadas["confirmar"].append(transaction_id)
+        if "pey_confirma" in llamadas:
+            return llamadas["pey_confirma"]
+        return {"status": "PAID", "amountBreakdown": {"base": llamadas.get("monto_pey", 0.01)}}
+
+    monkeypatch.setattr("yaquedo.pey.consultar_transaccion", consultar_transaccion)
     return llamadas
 
 

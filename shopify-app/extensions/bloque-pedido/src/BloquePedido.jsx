@@ -110,6 +110,20 @@ function Bloque() {
           </s-text>
         )}
 
+        {datos.verificacion && (
+          <s-banner tone="success" heading={datos.verificacion.confirmadoEnPey
+            ? 'Pago confirmado dos veces, sin capturas'
+            : 'Pago confirmado por aviso firmado de pey'}>
+            <s-paragraph>
+              {datos.verificacion.como}
+              {datos.verificacion.confirmadoEnPey
+                ? '. Antes de marcar el pedido le preguntamos a pey por esa transacción y la confirmó pagada por el mismo monto.'
+                : '.'}{' '}
+              Nunca usamos una captura de pantalla del cliente.
+            </s-paragraph>
+          </s-banner>
+        )}
+
         {datos.pago?.disponible && (
           <s-stack gap="small">
             <s-text>
@@ -196,6 +210,19 @@ function Bloque() {
             </s-stack>
             <s-text tone="subdued">{datos.linkDePago}</s-text>
           </s-stack>
+        )}
+
+        {datos.comisionTarjetaNoPagada && (
+          <s-text>
+            Con tarjeta, este pedido te habría costado ${datos.comisionTarjetaNoPagada} MXN de comisión.
+          </s-text>
+        )}
+        {datos.ahorro && datos.ahorro.pedidos > 0 && (
+          <s-text tone="subdued">
+            Este mes: {datos.ahorro.pedidos} pedidos pagados con CoDi, ${datos.ahorro.cobradoMxn} MXN cobrados y $
+            {datos.ahorro.comisionNoPagadaMxn} MXN de comisión de tarjeta que no pagaste. Tarifa de referencia:{' '}
+            {datos.ahorro.tarifa}, según shopify.com/mx/precios ({datos.ahorro.leida}). pey hoy no cobra comisión por cobro; tu banco podría cobrar por recibir transferencias.
+          </s-text>
         )}
 
         {datos.estado !== 'PAGADO' && (

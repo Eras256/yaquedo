@@ -71,7 +71,7 @@ def _verificar_con_pey(cargo: dict, ahora: int, cada: int = ESPERA_CONSULTA) -> 
         return cargo
     from handlers.pey_webhook import procesar
     for payload in payloads:
-        r = procesar(cargo["shop"], payload)
+        r = procesar(cargo["shop"], payload, origen="consulta")
         log.info("consulta en vivo %s transacción %s -> %s", cargo["chargeId"], payload["data"]["transactionId"], r.value)
     return datos.obtener_cargo(cargo["chargeId"]) if payloads else cargo
 
@@ -117,7 +117,9 @@ def _admin(event: dict, ruta: str) -> dict:
         return respuesta(404, {"error": "este pedido no tiene un cobro de Ya Quedó"})
     if ruta.startswith("POST"):
         cargo = _verificar_con_pey(cargo, int(time.time()), cada=5)
-    return respuesta(200, admin.vista(cargo, api_url))
+    from yaquedo import metricas
+    ahorro = metricas.ahorro_de_tienda(datos.cargos_de_tienda(shop), int(time.time()))
+    return respuesta(200, admin.vista(cargo, api_url, ahorro))
 
 
 def handler(event, context):
@@ -135,6 +137,10 @@ def handler(event, context):
         return {"statusCode": 200, "body": admin.csv_de_pagos(datos.cargos_de_tienda(shop)), "headers": {
             "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
             "Content-Disposition": f'attachment; filename="pagos-codi-{shop}.csv"'}}
+
+    if ruta in ("GET /estado", "GET /estado.json"):
+        from handlers import estado
+        return estado.handler(ruta)
 
     if ruta in ("GET /app", "GET /auth/callback", "GET /tienda/{sesion}", "POST /tienda/{sesion}"):
         from handlers import instalar

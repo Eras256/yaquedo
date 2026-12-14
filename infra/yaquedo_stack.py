@@ -132,6 +132,8 @@ class YaQuedoStack(Stack):
         ruta("/auth/callback", apigw.HttpMethod.GET, pay_api, "AuthCallback")
         ruta("/tienda/{sesion}", apigw.HttpMethod.GET, pay_api, "TiendaVer")
         ruta("/tienda/{sesion}", apigw.HttpMethod.POST, pay_api, "TiendaGuardar")
+        ruta("/estado", apigw.HttpMethod.GET, pay_api, "Estado")
+        ruta("/estado.json", apigw.HttpMethod.GET, pay_api, "EstadoJson")
         ruta("/admin/export/{firma}", apigw.HttpMethod.GET, pay_api, "AdminCsv")
 
         events.Rule(

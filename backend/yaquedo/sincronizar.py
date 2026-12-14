@@ -29,6 +29,19 @@ def _en_shopify(shop: str, destino: tuple[str, str], accion, *args) -> None:
         accion(destino[0], nuevo, *args)
 
 
+def crear_pedido(shop: str, concepto: str, monto: str) -> tuple[str, int]:
+    destino = _tienda(shop)
+    if not destino:
+        raise RuntimeError("la tienda no tiene permiso de Shopify vigente")
+    try:
+        return shopify.crear_pedido(*destino, concepto, monto)
+    except shopify.TokenRechazado:
+        nuevo = token_shopify.renovar(shop, destino[0])
+        if not nuevo:
+            raise
+        return shopify.crear_pedido(destino[0], nuevo, concepto, monto)
+
+
 def pagado(cargo: dict) -> str:
     destino = _tienda(cargo["shop"])
     if not destino or not cargo.get("orderId"):
