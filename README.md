@@ -2,7 +2,7 @@
 
 [![Pruebas](https://github.com/yaquedo-mx/yaquedo/actions/workflows/pruebas.yml/badge.svg)](https://github.com/yaquedo-mx/yaquedo/actions/workflows/pruebas.yml)
 
-Tu tienda de Shopify cobra con la app del banco de tu cliente (CoDi), sin comisión, y el pedido se marca como pagado solo.
+Tu tienda de Shopify cobra con la app del banco de tu cliente (CoDi), sin comisión de tarjeta, y el pedido se marca como pagado solo. Nunca con una captura de pantalla.
 
 **¿Eres revisor del Hackatón México?** Empieza en [Para revisores](#para-revisores): cómo probarlo en 3 minutos, el pago real que ya hicimos y dónde está cada requisito en el código.
 
@@ -36,6 +36,14 @@ Lo que ve la tienda, sin haber hecho nada:
 ![Pedido #1004 pagado en el admin de Shopify](docs/3-admin-pedido.png)
 
 Las capturas tienen tapados el correo del cliente, la cuenta de origen, el número de autorización y parte de la clave de rastreo. La cuenta de destino es la cuenta de prueba que publica pey.
+
+### Cinco cosas que hace Ya Quedó, y cómo comprobarlas
+
+1. **Adiós a la captura falsa.** Un pedido solo se marca pagado cuando pey lo dice, nunca por un comprobante que mande el cliente. Además del aviso firmado de pey, antes de marcarlo le preguntamos a pey por esa misma transacción (`GET /transaction/{id}`): si no está pagada por el mismo monto, no se marca. El bloque del pedido en el admin dice cómo supimos del pago. Código: `confirmar_en_pey` en [`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py).
+2. **Estado en vivo, con números reales.** `GET /estado` (y `/estado.json`) muestra en este momento cuántos pedidos se pagaron con CoDi, cuánto tarda del banco al pedido pagado y del QR al pago, cuántos pagos se confirmaron dos veces, cuántos se rescataron sin aviso y cuántos pagos dobles se detectaron. Sin datos de clientes, tiendas ni pedidos. Código: [`backend/yaquedo/metricas.py`](backend/yaquedo/metricas.py). La URL va en el formulario de la entrega.
+3. **Cualquier tienda, cada una con su cuenta de pey.** Se instala con OAuth y cada tienda conecta su propia llave de pey: el dinero va directo a su cuenta. Hay dos tiendas de demostración de dos negocios distintos, una cafetería y una panadería (ver [Instalación en cada tienda](#instalación-en-cada-tienda)).
+4. **Cobro rápido por WhatsApp, sin carrito.** Para quien vende por WhatsApp o Instagram: en la página de la app, la tienda escribe concepto y monto; creamos el pedido en Shopify (`orderCreate`) y su cobro CoDi, y le damos el link listo para WhatsApp, correo o SMS. Cuando el cliente paga, el pedido se marca solo. Código: `cobro_rapido` en [`backend/handlers/instalar.py`](backend/handlers/instalar.py).
+5. **Cuánto se ahorró la tienda.** Cada pedido pagado dice cuánto habría costado con tarjeta, y el bloque suma el mes. Usamos la tarifa publicada de Shopify Payments para el plan Basic en México, 3.5% + $3.00 MXN por pedido con tarjeta en línea ([shopify.com/mx/precios](https://www.shopify.com/mx/precios), leída el 14-dic-2026; la página no dice si incluye IVA). No descontamos lo que cobre pey por cobro, porque no lo encontramos publicado. También va en el CSV de contabilidad.
 
 ### Dónde está cada requisito
 

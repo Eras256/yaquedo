@@ -42,7 +42,7 @@ def test_api_con_throttling_y_rutas(tmp_path):
                  "GET /charges/por-pedido/{orderGid}", "GET /pagar/por-pedido/{orderGid}",
                  "GET /admin/orders/{orderId}", "POST /admin/orders/{orderId}/verify",
                  "POST /admin/export", "GET /admin/export/{firma}", "GET /app", "GET /auth/callback",
-                 "GET /tienda/{sesion}", "POST /tienda/{sesion}"):
+                 "GET /tienda/{sesion}", "POST /tienda/{sesion}", "GET /estado", "GET /estado.json"):
         t.has_resource_properties("AWS::ApiGatewayV2::Route", {"RouteKey": ruta})
 
 

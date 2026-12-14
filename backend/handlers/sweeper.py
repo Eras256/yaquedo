@@ -41,7 +41,7 @@ def _rescatar(ahora: int) -> list[str]:
             log.exception("no se pudo consultar a pey por pagos de %s", shop)
             continue
         for payload in payloads:
-            r = procesar(shop, payload)
+            r = procesar(shop, payload, origen="barrido")
             log.info("rescate tienda %s transacción %s -> %s", shop, payload["data"]["transactionId"], r.value)
             resultados.append(r.value)
     return resultados

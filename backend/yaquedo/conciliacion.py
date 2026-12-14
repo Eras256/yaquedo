@@ -17,6 +17,7 @@ class Resultado(StrEnum):
     DESCONOCIDO = "DESCONOCIDO"
     IGNORADO = "IGNORADO"
     PEDIDO_CANCELADO = "PEDIDO_CANCELADO"
+    NO_CONFIRMADO_EN_PEY = "NO_CONFIRMADO_EN_PEY"
 
 
 @dataclass(frozen=True)

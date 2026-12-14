@@ -123,3 +123,28 @@ def marcar_monto_distinto(dominio: str, token: str, order_id: str, monto, tracki
     gid = _gid(order_id)
     _etiquetar(dominio, token, gid, "codi-monto-distinto")
     _agregar_nota(dominio, token, gid, f"Pago CoDi por monto distinto: {monto} (rastreo {tracking_key or 'sin dato'}).")
+
+
+def crear_pedido(dominio: str, token: str, concepto: str, monto: str) -> tuple[str, int]:
+    """Cobro rápido: un pedido pendiente de pago, sin envío, para cobrar por WhatsApp sin carrito.
+    Devuelve (id numérico del pedido, número del pedido)."""
+    datos = graphql(
+        dominio, token,
+        """mutation($order: OrderCreateOrderInput!, $options: OrderCreateOptionsInput) {
+          orderCreate(order: $order, options: $options) {
+            order { id name legacyResourceId }
+            userErrors { field message }
+          }
+        }""",
+        {"order": {
+            "currency": "MXN", "financialStatus": "PENDING",
+            "lineItems": [{"title": concepto, "quantity": 1, "requiresShipping": False, "taxable": False,
+                           "priceSet": {"shopMoney": {"amount": monto, "currencyCode": "MXN"}}}],
+            "tags": ["codi-cobro-rapido"],
+            "note": "Cobro rápido de Ya Quedó: link de pago con CoDi para mandar por WhatsApp, correo o SMS.",
+         },
+         "options": {"sendReceipt": False, "inventoryBehaviour": "BYPASS"}},
+    )
+    pedido = datos["orderCreate"]["order"]
+    numero = int("".join(ch for ch in pedido["name"] if ch.isdigit()) or 0)
+    return str(pedido["legacyResourceId"]), numero

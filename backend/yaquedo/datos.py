@@ -162,6 +162,17 @@ def desmarcar_sin_pago(charge_id: str) -> None:
     charges().update_item(Key={"chargeId": charge_id}, UpdateExpression="REMOVE sinPago")
 
 
+def todos_los_cargos() -> list[dict]:
+    """Para la página pública de estado. Scan: la tabla es chica y la página se cachea 30 s."""
+    items, kwargs = [], {}
+    while True:
+        r = charges().scan(**kwargs)
+        items += r.get("Items", [])
+        if "LastEvaluatedKey" not in r:
+            return items
+        kwargs["ExclusiveStartKey"] = r["LastEvaluatedKey"]
+
+
 def tiendas() -> list[dict]:
     return shops().scan().get("Items", [])
 
@@ -182,20 +193,24 @@ def cargos_sin_sincronizar() -> list[dict]:
     return [c for c in r.get("Items", []) if _por_reintentar(c, "shopifySync")]
 
 
-def marcar_pagado(charge_id: str, pago) -> bool:
-    """Solo una escritura gana: la condición impide pasar a PAGADO dos veces."""
+def marcar_pagado(charge_id: str, pago, origen: str = "webhook", verificado: bool = False,
+                  ahora: int | None = None) -> bool:
+    """Solo una escritura gana: la condición impide pasar a PAGADO dos veces.
+    origen: webhook (aviso firmado de pey), consulta (la página del cliente le preguntó a pey) o barrido.
+    verificado: pey confirmó el pago en una consulta propia, aparte del aviso."""
     return _condicional(lambda: charges().update_item(
         Key={"chargeId": charge_id},
         UpdateExpression=(
             "SET #s = :pagado, transactionId = :t, trackingKey = :k, datePaid = :d, "
-            "montoPagado = :m, shopifySync = :sync"
+            "montoPagado = :m, shopifySync = :sync, origen = :o, verificadoEnPey = :ver, registradoEn = :r"
         ),
         ConditionExpression="#s IN (:p, :v, :md)",
         ExpressionAttributeNames={"#s": "status"},
         ExpressionAttributeValues={
             ":pagado": "PAGADO", ":p": "PENDIENTE", ":v": "VENCIDO", ":md": "MONTO_DISTINTO",
             ":t": pago.transaction_id or "", ":k": pago.tracking_key or "", ":d": pago.date_paid or "",
-            ":m": pago.monto, ":sync": "PENDIENTE",
+            ":m": pago.monto, ":sync": "PENDIENTE", ":o": origen, ":ver": bool(verificado),
+            ":r": int(ahora or time.time()),
         },
     ))
 

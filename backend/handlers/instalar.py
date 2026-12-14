@@ -22,8 +22,10 @@ import secrets as aleatorio
 import time
 import urllib.parse
 import urllib.request
+from decimal import Decimal
 
-from yaquedo import datos, pey, secretos, token_shopify
+from yaquedo import admin, cargos, datos, pey, secretos, sincronizar, token_shopify
+from yaquedo.firmas import firmar_token
 from yaquedo.http import cuerpo_crudo, html
 
 log = logging.getLogger()
@@ -154,8 +156,11 @@ def tienda(event: dict, ruta: str, ahora: int) -> dict:
     if not shop:
         return html(403, _pagina("Este enlace venció", "<p>Vuelve a abrir Ya Quedó desde el admin de tu tienda.</p>"))
     aviso = ""
-    if ruta.startswith("POST"):
-        campos = urllib.parse.parse_qs(cuerpo_crudo(event).decode())
+    cobro = ""
+    campos = urllib.parse.parse_qs(cuerpo_crudo(event).decode()) if ruta.startswith("POST") else {}
+    if (campos.get("accion") or [""])[0] == "cobro":
+        cobro = cobro_rapido(event, shop, campos, ahora)
+    elif ruta.startswith("POST"):
         llave = (campos.get("pey_api_key") or [""])[0].strip()
         secreto = (campos.get("pey_webhook_secret") or [""])[0].strip()
         if not llave or not secreto.startswith("whsec_"):
@@ -177,7 +182,39 @@ def tienda(event: dict, ruta: str, ahora: int) -> dict:
         estado_llave="Conectada" if con_llave else "Falta", clase_llave="bien" if con_llave else "mal",
         accion=html_lib.escape(valor),
     )
+    if con_llave:
+        cuerpo = COBRO_RAPIDO.format(accion=html_lib.escape(valor), resultado=cobro) + cuerpo
     return html(200, _pagina("Ya Quedó en tu tienda", cuerpo))
+
+
+MONTO = re.compile(r"^\d{1,5}(\.\d{1,2})?$")
+MONTO_MAXIMO = Decimal("8000")
+
+
+def cobro_rapido(event: dict, shop: str, campos: dict, ahora: int) -> str:
+    """Crea un pedido pendiente en Shopify y su cobro CoDi, y devuelve el link listo para mandar."""
+    concepto = " ".join((campos.get("concepto") or [""])[0].split())[:60]
+    texto = (campos.get("monto") or [""])[0].strip().replace(",", "")
+    if not concepto or not MONTO.match(texto) or not (Decimal("0.01") <= Decimal(texto) <= MONTO_MAXIMO):
+        return '<p class="mal">Escribe un concepto y un monto entre $0.01 y $8,000 MXN.</p>'
+    monto = str(Decimal(texto).quantize(Decimal("0.01")))
+    try:
+        order_id, numero = sincronizar.crear_pedido(shop, concepto, monto)
+        cargo = cargos.crear(shop, order_id, numero, monto, ahora=ahora)
+    except Exception:
+        log.exception("no se pudo crear el cobro rápido de %s", shop)
+        return '<p class="mal">No pudimos crear el cobro. Intenta otra vez en un minuto.</p>'
+    link = f"{_api(event)}/pagar/{firmar_token(cargo['chargeId'], secretos.llave_tokens())}"
+    c = admin._compartir(cargo, link)
+    e = html_lib.escape
+    log.info("cobro rápido %s pedido %s de %s", cargo["chargeId"], numero, shop)
+    return (f'<div class="listo"><p class="bien">Listo: pedido #{numero} por ${e(monto)} MXN, "{e(concepto)}".</p>'
+            f'<p>Mándale este link a tu cliente. Cuando pague desde su banco, el pedido se marca pagado solo.</p>'
+            f'<p><code>{e(link)}</code></p><p class="botones">'
+            f'<a class="b" href="{e(c["whatsapp"])}" target="_blank" rel="noopener">Mandar por WhatsApp</a> '
+            f'<a class="b b2" href="{e(c["correo"])}">Por correo</a> '
+            f'<a class="b b2" href="{e(c["sms"])}">Por SMS</a> '
+            f'<a class="b b2" href="{e(link)}" target="_blank" rel="noopener">Ver la página de pago</a></p></div>')
 
 
 def handler(event: dict, ruta: str) -> dict:
@@ -198,12 +235,26 @@ h1{{font-size:1.6rem}}code{{background:#f3efe7;padding:.1rem .35rem;border-radiu
 .mal{{color:#a1301b;font-weight:600}}.bien{{color:#0b6b43;font-weight:600}}
 input{{width:100%;font-size:1rem;padding:.6rem;margin:.2rem 0 .8rem;box-sizing:border-box}}
 button{{font-size:1rem;padding:.7rem 1.2rem;background:#0b6b43;color:#fff;border:0;border-radius:999px;cursor:pointer}}
-ol li{{margin:.4rem 0}}</style></head><body><h1>{titulo}</h1>{cuerpo}
+ol li{{margin:.4rem 0}}.listo{{background:#eef7f1;border-radius:12px;padding:.8rem 1rem;margin:1rem 0}}
+.b{{display:inline-block;background:#0b6b43;color:#fff;border-radius:999px;padding:.55rem 1rem;text-decoration:none;margin:.2rem 0}}
+.b2{{background:#fff;color:#0b6b43;border:1px solid #0b6b43}}hr{{border:0;border-top:1px solid #e6dccb;margin:2rem 0}}</style></head><body><h1>{titulo}</h1>{cuerpo}
 <p><small><a href="/privacidad">Aviso de privacidad</a></small></p></body></html>"""
 
 
 INSTALAR = """<p>Ya Quedó cobra tus pedidos de Shopify con CoDi a través de pey y los marca como pagados solos.</p>
 <p>Para instalarla, ábrela desde el admin de tu tienda o con el enlace de instalación que te dio el equipo.</p>"""
+
+COBRO_RAPIDO = """<h2>Cobro rápido por WhatsApp</h2>
+<p>¿Vendes por WhatsApp o Instagram? Escribe qué cobras y cuánto. Creamos el pedido en tu Shopify y te damos
+un link de pago con CoDi para mandárselo a tu cliente. Sin carrito y sin pedirle capturas.</p>
+<form method="post" action="{accion}" autocomplete="off" class="cobro">
+<input type="hidden" name="accion" value="cobro">
+<label>Concepto<input name="concepto" maxlength="60" required placeholder="Rosca de Reyes mediana, apartado"></label>
+<label>Monto en pesos<input name="monto" inputmode="decimal" required placeholder="350.00"></label>
+<button>Crear link de pago</button></form>
+{resultado}
+<hr>
+"""
 
 ALTA = """<p>Tienda: <b>{tienda}</b>. Permiso de Shopify: <span class="bien">Conectado</span>.
 Llave de pey: <span class="{clase_llave}">{estado_llave}</span>.</p>

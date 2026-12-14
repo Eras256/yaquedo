@@ -79,7 +79,7 @@ def test_admin_comparte_el_link_por_whatsapp_correo_y_sms(admin_listo):
 
 def test_admin_trae_el_pago_principal_para_el_cep(admin_listo):
     cargo = _crear_cargo()
-    admin_listo["t1"] = {"id": "t1", "amountBreakdown": {"base": 0.01}, "datePaid": "2026-12-14T19:00:00Z",
+    admin_listo["t1"] = {"id": "t1", "status": "PAID", "amountBreakdown": {"base": 0.01}, "datePaid": "2026-12-14T19:00:00Z",
                          "metadata": {"clabe": "002180012345678901", "bankCode": "40002", "trackingKey": "RASTREO-t1"}}
     _pey(cargo)
     v = _admin("5550001")[1]

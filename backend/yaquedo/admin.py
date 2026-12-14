@@ -11,7 +11,7 @@ import io
 import logging
 import urllib.parse
 
-from yaquedo import pey, secretos
+from yaquedo import metricas, pey, secretos
 from yaquedo.firmas import firmar_token
 
 log = logging.getLogger()
@@ -66,7 +66,26 @@ def _compartir(cargo: dict, link: str) -> dict:
     }
 
 
-def vista(cargo: dict, api_url: str) -> dict:
+ORIGENES = {
+    "webhook": "Aviso firmado de pey",
+    "consulta": "Lo encontramos consultando a pey mientras el cliente esperaba (el aviso no había llegado)",
+    "barrido": "Lo encontramos en el barrido de pey cada 5 minutos (el aviso no llegó)",
+}
+
+
+def verificacion(cargo: dict) -> dict | None:
+    """Cómo supimos del pago. Nunca por una captura de pantalla del cliente."""
+    if cargo["status"] != "PAGADO":
+        return None
+    origen = cargo.get("origen")
+    return {
+        "origen": origen,
+        "como": ORIGENES.get(origen, "Aviso de pey (pago anterior a este registro)"),
+        "confirmadoEnPey": bool(cargo.get("verificadoEnPey")),
+    }
+
+
+def vista(cargo: dict, api_url: str, ahorro: dict | None = None) -> dict:
     api_key = secretos.pey_api_key(cargo["shop"])
     dobles = sorted(cargo.get("pagosDuplicados") or ())
     distintos = sorted(cargo.get("pagosMontoDistinto") or ())
@@ -90,6 +109,9 @@ def vista(cargo: dict, api_url: str) -> dict:
         "pago": principal,
         "linkDePago": link,
         "compartir": _compartir(cargo, link) if link else None,
+        "verificacion": verificacion(cargo),
+        "comisionTarjetaNoPagada": str(metricas.comision_tarjeta(cargo["amount"])) if cargo["status"] == "PAGADO" else None,
+        "ahorro": ahorro,
     }
 
 
@@ -120,7 +142,7 @@ def leer_enlace_csv(valor: str, llave: str, ahora: int) -> str | None:
 
 COLUMNAS = ["pedido", "monto_mxn", "estado", "pagado_el", "clave_de_rastreo", "id_transaccion_pey",
             "pagos_dobles", "pagos_monto_distinto", "pagos_a_pedido_cancelado", "qr_generados", "cobros_al_celular",
-            "creado"]
+            "creado", "como_supimos_del_pago", "confirmado_en_pey", "comision_tarjeta_no_pagada_mxn"]
 
 
 def csv_de_pagos(cargos: list[dict]) -> str:
@@ -136,5 +158,7 @@ def csv_de_pagos(cargos: list[dict]) -> str:
             len(c.get("pagosDuplicados") or ()), len(c.get("pagosMontoDistinto") or ()),
             len(c.get("pagosPedidoCancelado") or ()), len(c.get("codiQrIds") or ()), len(c.get("pushIds") or ()),
             datetime.fromtimestamp(int(c.get("creado", 0)), tz=timezone.utc).isoformat(timespec="seconds"),
+            c.get("origen") or "", ("sí" if c.get("verificadoEnPey") else "no") if c.get("status") == "PAGADO" else "",
+            str(metricas.comision_tarjeta(c.get("amount", 0))) if c.get("status") == "PAGADO" else "",
         ])
     return "\ufeff" + salida.getvalue()
