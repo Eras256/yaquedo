@@ -1,7 +1,13 @@
 """API pública del cobro, por token firmado (nunca por id de pedido):
 GET /charges/{token}, POST /charges/{token}/push, POST /charges/{token}/renew,
-GET /pagar/{token} (página de pago, plan B sin network_access) y GET /privacidad."""
+GET /pagar/{token} (página de pago, plan B sin network_access) y GET /privacidad.
 
+En la página de "Gracias" el pedido aún no existe y la extensión no ve el metafield con el token:
+GET /charges/por-pedido/{orderGid}?c=<número de confirmación>&t=<tienda>.myshopify.com devuelve la vista
+y el token solo si el número de confirmación coincide. GET /pagar/por-pedido/{orderGid} hace lo mismo
+para el plan B y redirige a /pagar/{token}."""
+
+import hmac
 import html as html_lib
 import json
 import logging
@@ -11,7 +17,7 @@ import time
 import segno
 
 from yaquedo import cargos, datos, secretos
-from yaquedo.firmas import FirmaInvalida, leer_token
+from yaquedo.firmas import FirmaInvalida, firmar_token, leer_token
 from yaquedo.http import html, respuesta
 from yaquedo.pey import ErrorPey
 
@@ -25,6 +31,21 @@ def _cargo(token: str) -> dict | None:
     except FirmaInvalida:
         return None
     return datos.obtener_cargo(charge_id)
+
+
+def _cargo_por_pedido(event: dict) -> dict | None:
+    """Solo con el número de confirmación correcto: nadie saca el QR de otro pedido adivinando ids."""
+    order_id = ((event.get("pathParameters") or {}).get("orderGid") or "").rstrip("/").rsplit("/", 1)[-1]
+    q = event.get("queryStringParameters") or {}
+    confirmacion = (q.get("c") or "").strip().upper()
+    dominio = (q.get("t") or "").strip().lower()
+    if not order_id.isdigit() or not confirmacion or not dominio.endswith(".myshopify.com"):
+        return None
+    cargo = datos.cargo_por_pedido(dominio.removesuffix(".myshopify.com"), order_id)
+    guardado = (cargo or {}).get("confirmationNumber", "")
+    if not guardado or not hmac.compare_digest(guardado, confirmacion):
+        return None
+    return cargo
 
 
 def _estado(cargo: dict, ahora: int) -> str:
@@ -53,6 +74,20 @@ def handler(event, context):
 
     if ruta == "GET /privacidad":
         return html(200, PRIVACIDAD)
+
+    if ruta == "GET /charges/por-pedido/{orderGid}":
+        cargo = _cargo_por_pedido(event)
+        if not cargo:
+            return respuesta(404, {"error": "cobro no encontrado"})
+        return respuesta(200, _vista(cargo) | {"token": firmar_token(cargo["chargeId"], secretos.llave_tokens())})
+
+    if ruta == "GET /pagar/por-pedido/{orderGid}":
+        cargo = _cargo_por_pedido(event)
+        if not cargo:
+            return html(200, PREPARANDO)
+        token = firmar_token(cargo["chargeId"], secretos.llave_tokens())
+        return {"statusCode": 302, "headers": {"Location": f"../../pagar/{token}", "Cache-Control": "no-store"},
+                "body": ""}
 
     cargo = _cargo(token)
     if not cargo:
@@ -99,6 +134,14 @@ tu número de 10 dígitos.</p>
 <p><strong>Cuánto tiempo:</strong> tu número de celular se envía a pey para mandar el cobro a la app de tu
 banco y no lo guardamos. El registro del cobro (pedido, monto, estado) se conserva mientras la tienda use la app.</p>
 <p>Para ejercer tus derechos ARCO, escribe a la tienda donde compraste.</p>
+</body></html>"""
+
+PREPARANDO = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="2">
+<title>Preparando tu cobro</title>
+<style>body{font-family:system-ui,sans-serif;max-width:26rem;margin:3rem auto;padding:0 1rem;text-align:center}</style>
+</head><body><h1>Preparando tu cobro…</h1><p>Esta página se actualiza sola en unos segundos.</p>
+<p><small>Si después de un minuto no aparece, revisa el correo de confirmación de tu pedido.</small></p>
 </body></html>"""
 
 PAGINA = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">

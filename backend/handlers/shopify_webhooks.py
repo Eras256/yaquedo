@@ -26,7 +26,11 @@ def orden_creada(shop: str, pedido: dict) -> str:
         return "OTRO_METODO"
     if pedido.get("currency", "MXN") != "MXN":
         return "MONEDA_NO_MXN"
-    cargo = cargos.crear(shop, str(pedido["id"]), pedido["order_number"], pedido["total_price"])
+    if not pedido.get("confirmation_number"):
+        log.warning("orders/create %s sin confirmation_number: la página de Gracias no podrá encontrar el cobro",
+                    pedido.get("id"))
+    cargo = cargos.crear(shop, str(pedido["id"]), pedido["order_number"], pedido["total_price"],
+                         confirmacion=pedido.get("confirmation_number"))
     token = sincronizar.token_pedido(datos.obtener_cargo(cargo["chargeId"]))
     return f"CARGO {cargo['chargeId']} token {token}"
 

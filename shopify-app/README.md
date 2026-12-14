@@ -11,7 +11,12 @@ En la API 2026-10, la página de estado del pedido usa los targets `customer-acc
 
 ## Qué ve quien paga
 
-La extensión lee el token firmado del cobro desde el metafield del pedido `$app.cobro_token` (lo escribe el backend, ver abajo). Si el pedido no tiene token (por ejemplo, porque se pagó con tarjeta), no muestra nada.
+Cómo encuentra el cobro cada bloque:
+
+- **Gracias** (`purchase.thank-you`): aquí el pedido todavía no existe, así que el metafield no se puede leer. El bloque toma `shopify.orderConfirmation.value.order.id` y `.number` (el número de confirmación, por ejemplo `IKNYZAUIQ`) y consulta `GET /charges/por-pedido/{id}?c={número}&t={tienda}.myshopify.com`. El backend responde la vista y el token solo si el número de confirmación coincide con el del pedido. Mientras el webhook `orders/create` no termina (de 2 a 4 s), responde 404: el bloque reintenta cada 2 s y muestra "Preparando tu cobro…". A los 60 s muestra un aviso con el enlace a la cuenta del cliente.
+- **Estado del pedido** (`customer-account.order-status`): el pedido ya existe, así que lee el token del metafield `$app.cobro_token`, que escribe el backend.
+
+Si el pedido se pagó con otro método (por ejemplo, con tarjeta), ningún bloque muestra nada: Gracias solo busca el cobro cuando `shopify.selectedPaymentOptions` incluye un pago `manualPayment`.
 
 - **Con `network_access` aprobado**, la extensión muestra:
   - el monto y el QR (`qrString` dibujado con `s-qr-code`);
@@ -19,7 +24,7 @@ La extensión lee el token firmado del cobro desde el metafield del pedido `$app
   - un campo para el celular, que envía `POST /charges/{token}/push`;
   - el botón **Generar un QR nuevo** cuando el estado es `VENCIDO` (llama a `POST /charges/{token}/renew`);
   - un enlace a la página de pago y otro al aviso de privacidad.
-- **Sin `network_access`** (plan B): solo muestra el botón **Pagar con la app de tu banco**, que abre `/pagar/{token}` en una pestaña nueva.
+- **Sin `network_access`** (plan B): solo muestra el botón **Pagar con la app de tu banco**. Abre `/pagar/{token}` en una pestaña nueva; en Gracias abre `/pagar/por-pedido/{id}?c=…&t=…`, que espera a que exista el cobro y redirige.
 
 Las rutas y los campos (`estado`, `monto`, `pedido`, `expiraEn`, `qrString`, `telefono`, `error`) son los de `backend/handlers/pay_api.py`. El API Gateway ya tiene CORS con `*` para GET y POST con `content-type`, que es lo que Shopify exige porque las extensiones hacen sus peticiones con origen `null`.
 
@@ -27,16 +32,10 @@ Las rutas y los campos (`estado`, `monto`, `pedido`, `expiraEn`, `qrString`, `te
 
 Sí, pero es automática. Además de `network_access = true` en `shopify.extension.toml`, hay que solicitarlo en el Dev Dashboard: **Apps → Ya Quedó → Settings → Access requests → network access**. La extensión revisa en tiempo de ejecución si la capacidad está concedida (`useExtensionCapability('network_access')`). Si no lo está, usa el plan B sin cambiar código.
 
-## Dependencia del backend: el token en el pedido
+## Del lado del backend
 
-Hoy el backend crea el cobro al recibir `orders/create`, pero no deja el token en ningún lugar que la extensión pueda leer. La API pública es por token firmado, nunca por id de pedido. Hace falta que el backend guarde el token en un metafield del pedido que sea de la app:
-
-- `namespace`: `$app`
-- `key`: `cobro_token`
-- `type`: `single_line_text_field`
-- `value`: `firmar_token(chargeId, llave_tokens())`
-
-El cambio está propuesto a Gio en el PR. Esta carpeta no toca `backend/`.
+- `orders/create` guarda en el cargo el `confirmation_number` del pedido y escribe el token firmado en el metafield `$app.cobro_token` (`single_line_text_field`).
+- `GET /charges/por-pedido/{orderGid}` acepta el GID completo o solo el id numérico. La extensión manda el numérico, porque API Gateway no enruta bien `%2F` dentro de un parámetro de ruta.
 
 ## Requisitos
 

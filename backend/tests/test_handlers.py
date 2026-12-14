@@ -15,6 +15,7 @@ from yaquedo import datos, firmas
 PEDIDO = {
     "id": 5550001, "order_number": 1001, "total_price": "0.01", "currency": "MXN",
     "payment_gateway_names": ["Paga desde la app de tu banco (CoDi)"],
+    "confirmation_number": "IKNYZAUIQ",
 }
 
 
@@ -245,3 +246,45 @@ def test_sin_tienda_viejo_ya_no_se_reintenta(externos, monkeypatch):
     cargo = _crear_cargo()
     monkeypatch.setattr("time.time", lambda: float(cargo["creado"]) + 8 * 24 * 3600)
     assert sweeper.handler({}, None)["tokens"] == 0
+
+
+def _por_pedido(order_id, confirmacion, tienda="demo.myshopify.com"):
+    params = {k: v for k, v in {"c": confirmacion, "t": tienda}.items() if v is not None}
+    return pay_api.handler({"routeKey": "GET /charges/por-pedido/{orderGid}",
+                            "pathParameters": {"orderGid": order_id}, "queryStringParameters": params}, None)
+
+
+def test_por_pedido_coincide_devuelve_vista_y_token(externos):
+    cargo = _crear_cargo()
+    assert cargo["confirmationNumber"] == "IKNYZAUIQ"
+    for order_id in ("5550001", "gid://shopify/Order/5550001", "gid://shopify/OrderIdentity/5550001"):
+        r = _por_pedido(order_id, "iknyzauiq")
+        vista = json.loads(r["body"])
+        assert r["statusCode"] == 200, order_id
+        assert vista["estado"] == "PENDIENTE" and vista["qrString"] == "codi-qr-string"
+        assert vista["token"] == firmas.firmar_token(cargo["chargeId"], "llave-de-tokens")
+
+
+def test_por_pedido_no_coincide_es_404(externos):
+    _crear_cargo()
+    assert _por_pedido("5550001", "OTRONUMER")["statusCode"] == 404
+    assert _por_pedido("5550001", None)["statusCode"] == 404
+    assert _por_pedido("5550001", "IKNYZAUIQ", tienda="otra.myshopify.com")["statusCode"] == 404
+    assert _por_pedido("5550001", "IKNYZAUIQ", tienda=None)["statusCode"] == 404
+
+
+def test_por_pedido_todavia_no_existe_es_404(externos):
+    r = _por_pedido("5550001", "IKNYZAUIQ")
+    assert r["statusCode"] == 404 and "token" not in json.loads(r["body"])
+
+
+def test_pagina_por_pedido_redirige_o_espera(externos):
+    evento = lambda: pay_api.handler({"routeKey": "GET /pagar/por-pedido/{orderGid}",
+                                      "pathParameters": {"orderGid": "5550001"},
+                                      "queryStringParameters": {"c": "IKNYZAUIQ", "t": "demo.myshopify.com"}}, None)
+    espera = evento()
+    assert espera["statusCode"] == 200 and "Preparando tu cobro" in espera["body"]
+    cargo = _crear_cargo()
+    r = evento()
+    token = firmas.firmar_token(cargo["chargeId"], "llave-de-tokens")
+    assert r["statusCode"] == 302 and r["headers"]["Location"] == f"../../pagar/{token}"

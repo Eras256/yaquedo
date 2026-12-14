@@ -12,7 +12,8 @@ def metadata(cargo: dict) -> dict:
     return {"shop": cargo["shop"], "orderId": cargo.get("orderId", ""), "chargeId": cargo["chargeId"]}
 
 
-def crear(shop: str, order_id: str, numero_pedido: int, monto, ahora: int | None = None) -> dict:
+def crear(shop: str, order_id: str, numero_pedido: int, monto, ahora: int | None = None,
+          confirmacion: str | None = None) -> dict:
     """Crea el cargo y su QR. Si el pedido ya tiene cargo, lo devuelve (reintentos de Shopify)."""
     existente = datos.cargo_por_pedido(shop, order_id)
     if existente:
@@ -34,6 +35,8 @@ def crear(shop: str, order_id: str, numero_pedido: int, monto, ahora: int | None
         "metafieldSync": "PENDIENTE",
         "creado": ahora,
     }
+    if confirmacion:
+        cargo["confirmationNumber"] = confirmacion.strip().upper()
     qr = pey.crear_qr(api_key, cargo["amount"], cargo["concept"], cargo["numRef"], VIGENCIA_QR, metadata(cargo))
     cargo |= {
         "codiQrId": qr["id"],

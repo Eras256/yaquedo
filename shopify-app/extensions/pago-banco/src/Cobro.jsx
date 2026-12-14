@@ -31,6 +31,116 @@ export function normalizarCelular(texto) {
   return d;
 }
 
+// En "Gracias" el pedido aún no existe: buscamos el cobro por id + número de confirmación.
+const PREPARANDO_CADA_MS = 2000;
+const PREPARANDO_MAXIMO_MS = 60 * 1000;
+
+function idNumerico(orderGid) {
+  return (orderGid || '').split('/').pop();
+}
+
+function consultaPorPedido(apiUrl, ruta, orderGid, confirmacion, tienda) {
+  const q = `c=${encodeURIComponent(confirmacion)}&t=${encodeURIComponent(tienda)}`;
+  return `${base(apiUrl)}/${ruta}/por-pedido/${encodeURIComponent(idNumerico(orderGid))}?${q}`;
+}
+
+export function CobroPorPedido({orderGid, confirmacion, tienda, cuentaUrl, apiUrl, enVivo}) {
+  if (!orderGid || !confirmacion || !tienda || !base(apiUrl)) return null;
+  if (!enVivo) {
+    return (
+      <s-stack gap="base">
+        <s-heading>Falta tu pago</s-heading>
+        <s-paragraph>
+          Para terminar tu compra, paga desde la app de tu banco. Te llevamos a una página con el
+          código QR y el estado de tu pago.
+        </s-paragraph>
+        <s-button
+          href={consultaPorPedido(apiUrl, 'pagar', orderGid, confirmacion, tienda)}
+          target="_blank"
+          variant="primary"
+        >
+          Pagar con la app de tu banco
+        </s-button>
+      </s-stack>
+    );
+  }
+  return (
+    <BuscarCobro
+      url={consultaPorPedido(apiUrl, 'charges', orderGid, confirmacion, tienda)}
+      cuentaUrl={cuentaUrl}
+      apiUrl={apiUrl}
+    />
+  );
+}
+
+function BuscarCobro({url, cuentaUrl, apiUrl}) {
+  const [token, setToken] = useState(null);
+  const [agotado, setAgotado] = useState(false);
+  const [ronda, setRonda] = useState(0);
+
+  useEffect(() => {
+    let activo = true;
+    let timer;
+    const inicio = Date.now();
+    setAgotado(false);
+
+    async function buscar() {
+      try {
+        const r = await fetch(url);
+        if (!activo) return;
+        if (r.ok) {
+          const j = await r.json();
+          if (activo && j.token) {
+            setToken(j.token);
+            return;
+          }
+        }
+      } catch (e) {
+        // Sin red o el webhook orders/create aún no termina: se reintenta igual.
+      }
+      if (!activo) return;
+      if (Date.now() - inicio < PREPARANDO_MAXIMO_MS) timer = setTimeout(buscar, PREPARANDO_CADA_MS);
+      else setAgotado(true);
+    }
+
+    buscar();
+    return () => {
+      activo = false;
+      clearTimeout(timer);
+    };
+  }, [url, ronda]);
+
+  if (token) return <CobroEnVivo apiUrl={apiUrl} token={token} />;
+
+  if (agotado) {
+    return (
+      <s-stack gap="base">
+        <s-banner tone="warning" heading="Tu cobro está tardando en aparecer">
+          <s-paragraph>
+            No vuelvas a comprar. Puedes pagar desde el estado de tu pedido; también te llega el
+            enlace en el correo de confirmación.
+          </s-paragraph>
+        </s-banner>
+        {cuentaUrl && (
+          <s-button href={cuentaUrl} target="_blank" variant="primary">
+            Ver el estado de mi pedido
+          </s-button>
+        )}
+        <s-button variant="secondary" onClick={() => setRonda((n) => n + 1)}>
+          Buscar mi cobro de nuevo
+        </s-button>
+      </s-stack>
+    );
+  }
+
+  return (
+    <s-stack gap="base" direction="inline" alignItems="center">
+      <s-spinner accessibilityLabel="Preparando tu cobro" />
+      <s-text>Preparando tu cobro…</s-text>
+    </s-stack>
+  );
+}
+
 export function Cobro({token, apiUrl, enVivo}) {
   if (!token || !base(apiUrl)) return null;
   if (!enVivo) return <SoloBoton apiUrl={apiUrl} token={token} />;

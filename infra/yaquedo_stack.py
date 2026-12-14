@@ -104,7 +104,9 @@ class YaQuedoStack(Stack):
         ruta("/charges/{token}", apigw.HttpMethod.GET, pay_api, "ChargeGet")
         ruta("/charges/{token}/push", apigw.HttpMethod.POST, pay_api, "ChargePush")
         ruta("/charges/{token}/renew", apigw.HttpMethod.POST, pay_api, "ChargeRenew")
+        ruta("/charges/por-pedido/{orderGid}", apigw.HttpMethod.GET, pay_api, "ChargePorPedido")
         ruta("/pagar/{token}", apigw.HttpMethod.GET, pay_api, "Pagar")
+        ruta("/pagar/por-pedido/{orderGid}", apigw.HttpMethod.GET, pay_api, "PagarPorPedido")
         ruta("/privacidad", apigw.HttpMethod.GET, pay_api, "Privacidad")
 
         events.Rule(
