@@ -177,13 +177,13 @@ def tienda(event: dict, ruta: str, ahora: int) -> dict:
                 aviso = '<p class="bien">Listo. Guardamos tu llave de pey; no la volvemos a mostrar.</p>'
     con_llave = bool(secretos.pey_api_key(shop)) and bool(secretos.pey_webhook_secret(shop))
     webhook = f"{_api(event)}/webhooks/pey/{shop}"
+    if con_llave:   # con pey conectado, el cobro rápido va arriba de la configuración
+        aviso += COBRO_RAPIDO.format(accion=html_lib.escape(valor), resultado=cobro)
     cuerpo = ALTA.format(
         tienda=html_lib.escape(shop), webhook=html_lib.escape(webhook), aviso=aviso,
         estado_llave="Conectada" if con_llave else "Falta", clase_llave="bien" if con_llave else "mal",
         accion=html_lib.escape(valor),
     )
-    if con_llave:
-        cuerpo = COBRO_RAPIDO.format(accion=html_lib.escape(valor), resultado=cobro) + cuerpo
     return html(200, _pagina("Ya Quedó en tu tienda", cuerpo))
 
 
@@ -230,46 +230,73 @@ def _pagina(titulo: str, cuerpo: str) -> str:
     return f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{titulo} · Ya Quedó</title>
 <meta name="referrer" content="no-referrer">
-<style>body{{font-family:system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem;line-height:1.55;color:#1d1a16}}
-h1{{font-size:1.6rem}}code{{background:#f3efe7;padding:.1rem .35rem;border-radius:4px;word-break:break-all}}
-.mal{{color:#a1301b;font-weight:600}}.bien{{color:#0b6b43;font-weight:600}}
-input{{width:100%;font-size:1rem;padding:.6rem;margin:.2rem 0 .8rem;box-sizing:border-box}}
-button{{font-size:1rem;padding:.7rem 1.2rem;background:#0b6b43;color:#fff;border:0;border-radius:999px;cursor:pointer}}
-ol li{{margin:.4rem 0}}.listo{{background:#eef7f1;border-radius:12px;padding:.8rem 1rem;margin:1rem 0}}
-.b{{display:inline-block;background:#0b6b43;color:#fff;border-radius:999px;padding:.55rem 1rem;text-decoration:none;margin:.2rem 0}}
-.b2{{background:#fff;color:#0b6b43;border:1px solid #0b6b43}}hr{{border:0;border-top:1px solid #e6dccb;margin:2rem 0}}</style></head><body><h1>{titulo}</h1>{cuerpo}
-<p><small><a href="/privacidad">Aviso de privacidad</a></small></p></body></html>"""
+<style>
+:root{{--v:#0B6B43;--v2:#E7F2EC;--t:#1D1A16;--g:#6B5E50;--l:#E6DCCB;--f:#F6F1E8}}
+*{{box-sizing:border-box}}
+body{{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--f);color:var(--t);line-height:1.55}}
+.top{{background:var(--t);color:#fff;padding:14px 20px}}
+.top div{{max-width:46rem;margin:0 auto;display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.01em}}
+.top i{{width:28px;height:28px;border-radius:8px;background:var(--v);display:grid;place-items:center;font-style:normal;font-size:15px}}
+main{{max-width:46rem;margin:0 auto;padding:28px 20px 56px}}
+h1{{font-size:clamp(26px,4vw,34px);letter-spacing:-.02em;line-height:1.1;margin:.2em 0 .6em}}
+h2{{font-size:20px;margin:0 0 .4em;letter-spacing:-.01em}}
+.card{{background:#fff;border:1px solid var(--l);border-radius:16px;padding:20px 22px;margin:0 0 16px}}
+.card--v{{border-color:var(--v);box-shadow:0 10px 30px -18px rgba(11,107,67,.55)}}
+.sub{{color:var(--g);margin:.2em 0 1em}}
+code{{background:var(--f);padding:.12rem .4rem;border-radius:6px;word-break:break-all;font-size:.92em}}
+.mal{{color:#a1301b;font-weight:600}}.bien{{color:var(--v);font-weight:600}}
+.chips{{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}}
+.chip{{background:#fff;border:1px solid var(--l);border-radius:999px;padding:5px 12px;font-size:14px}}
+label{{display:block;font-weight:600;font-size:15px}}
+input{{width:100%;font-size:1rem;padding:.7rem .8rem;margin:.3rem 0 .9rem;border:1px solid var(--l);border-radius:10px;font-weight:400}}
+input:focus{{outline:2px solid var(--v);border-color:var(--v)}}
+.fila{{display:grid;grid-template-columns:2fr 1fr;gap:12px}}
+button{{font-size:1rem;font-weight:700;padding:.8rem 1.4rem;background:var(--v);color:#fff;border:0;border-radius:999px;cursor:pointer}}
+button:hover{{background:#08573A}}
+ol{{padding-left:1.2rem}}ol li{{margin:.45rem 0}}
+.listo{{background:var(--v2);border-radius:12px;padding:.9rem 1rem;margin:1rem 0 0}}
+.b{{display:inline-block;background:var(--v);color:#fff;border-radius:999px;padding:.6rem 1.1rem;text-decoration:none;font-weight:600;margin:.2rem .2rem .2rem 0}}
+.b2{{background:#fff;color:var(--v);border:1px solid var(--v)}}
+hr{{display:none}}
+footer{{color:var(--g);font-size:14px;margin-top:24px}}footer a{{color:var(--g)}}
+@media (max-width:560px){{.fila{{grid-template-columns:1fr}}}}
+</style></head><body>
+<header class="top"><div><i>✓</i>Ya Quedó · cobros CoDi para Shopify</div></header>
+<main><h1>{titulo}</h1>{cuerpo}
+<footer><a href="/privacidad">Aviso de privacidad</a> · El dinero va directo del banco de tu cliente a tu cuenta; Ya Quedó nunca lo recibe ni lo guarda.</footer>
+</main></body></html>"""
 
 
 INSTALAR = """<p>Ya Quedó cobra tus pedidos de Shopify con CoDi a través de pey y los marca como pagados solos.</p>
 <p>Para instalarla, ábrela desde el admin de tu tienda o con el enlace de instalación que te dio el equipo.</p>"""
 
-COBRO_RAPIDO = """<h2>Cobro rápido por WhatsApp</h2>
-<p>¿Vendes por WhatsApp o Instagram? Escribe qué cobras y cuánto. Creamos el pedido en tu Shopify y te damos
-un link de pago con CoDi para mandárselo a tu cliente. Sin carrito y sin pedirle capturas.</p>
+COBRO_RAPIDO = """<section class="card card--v"><h2>Cobro rápido por WhatsApp</h2>
+<p class="sub">¿Vendes por WhatsApp o Instagram? Escribe qué cobras y cuánto. Creamos el pedido en tu Shopify y te damos
+un link de pago con CoDi para mandárselo a tu cliente. Sin carrito y sin pedirle capturas: cuando paga, el pedido se marca solo.</p>
 <form method="post" action="{accion}" autocomplete="off" class="cobro">
 <input type="hidden" name="accion" value="cobro">
-<label>Concepto<input name="concepto" maxlength="60" required placeholder="Rosca de Reyes mediana, apartado"></label>
-<label>Monto en pesos<input name="monto" inputmode="decimal" required placeholder="350.00"></label>
+<div class="fila"><label>Concepto<input name="concepto" maxlength="60" required placeholder="Rosca de Reyes mediana, apartado"></label>
+<label>Monto en pesos<input name="monto" inputmode="decimal" required placeholder="350.00"></label></div>
 <button>Crear link de pago</button></form>
-{resultado}
-<hr>
+{resultado}</section>
 """
 
-ALTA = """<p>Tienda: <b>{tienda}</b>. Permiso de Shopify: <span class="bien">Conectado</span>.
-Llave de pey: <span class="{clase_llave}">{estado_llave}</span>.</p>
+ALTA = """<div class="chips"><span class="chip">Tienda: <b>{tienda}</b></span>
+<span class="chip">Shopify: <span class="bien">Conectado</span></span>
+<span class="chip">Llave de pey: <span class="{clase_llave}">{estado_llave}</span></span></div>
 {aviso}
-<h2>1. Conecta tu cuenta de pey</h2>
-<p>Ya Quedó usa tu propia llave: el dinero va directo a tu cuenta y nosotros no lo tocamos.</p>
+<section class="card"><h2>1. Conecta tu cuenta de pey</h2>
+<p class="sub">Ya Quedó usa tu propia llave: el dinero va directo a tu cuenta y nosotros no lo tocamos. Revisamos la llave
+con una consulta de solo lectura antes de guardarla y no la volvemos a mostrar.</p>
 <form method="post" action="{accion}" autocomplete="off">
 <label>Llave del API de pey<input name="pey_api_key" type="password" required></label>
 <label>Secreto del webhook de pey (empieza con <code>whsec_</code>)<input name="pey_webhook_secret" type="password" required></label>
-<button>Guardar</button></form>
-<h2>2. Configura el webhook en pey</h2>
-<p>En tu portal de pey, apunta el webhook de esa llave a:</p><p><code>{webhook}</code></p>
-<h2>3. En tu tienda de Shopify</h2>
+<button>Guardar</button></form></section>
+<section class="card"><h2>2. Configura el webhook en pey</h2>
+<p>En tu portal de pey, apunta el webhook de esa llave a:</p><p><code>{webhook}</code></p></section>
+<section class="card"><h2>3. En tu tienda de Shopify</h2>
 <ol><li>En Configuración, Pagos, crea un método de pago manual cuyo nombre incluya <b>CoDi</b>, por ejemplo
 "Paga desde la app de tu banco (CoDi)".</li>
 <li>En Configuración, Checkout, Personalizar, agrega el bloque "Pago desde la app de tu banco" en la página de Gracias
 y en la de Estado del pedido.</li>
-<li>Abre cualquier pedido y agrega el bloque "Cobro CoDi del pedido".</li></ol>"""
+<li>Abre cualquier pedido y agrega el bloque "Cobro CoDi del pedido".</li></ol></section>"""

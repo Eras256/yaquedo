@@ -1,6 +1,6 @@
 # App de Shopify de Ya Quedó
 
-App que se instala con OAuth en cada tienda, hecha con Shopify CLI (API `2026-10`). Pide solo el scope `write_orders` y trae una extensión, `pago-banco`, para dos páginas:
+App que se instala con OAuth en cada tienda, hecha con Shopify CLI (API `2026-10`). Pide solo el scope `write_orders` y trae dos extensiones: `bloque-pedido`, el bloque del pedido en el admin (`admin.order-details.block.render`, ver "Después de `deploy`"), y `pago-banco`, para dos páginas:
 
 | Página | Target |
 | --- | --- |
@@ -74,7 +74,7 @@ npx shopify app deploy
    - en la página **Gracias**, agrega el bloque "Pago desde la app de tu banco", ponlo arriba y llena **URL de la API de Ya Quedó** con la `ApiUrl`;
    - repite lo mismo en la página **Estado del pedido**.
 3. **Network access**: confirma que la solicitud está aprobada en el Dev Dashboard (ver arriba).
-4. **Bloque del pedido en el admin**: abre cualquier pedido, elige el ícono de bloques de apps y agrega "Cobro CoDi del pedido". Muestra el estado, la clave de rastreo, los pagos dobles con banco, últimos 4 de la CLABE y rastreo para devolverlos (se leen de pey en cada consulta, no se guardan), el link de pago del cliente con botones para mandarlo por WhatsApp, correo o SMS (se abren en tu app con el mensaje listo; no guardamos el celular ni el correo), los datos para buscar el pago en el CEP de Banxico, el botón "Verificar el pago con pey ahora" y el CSV de pagos CoDi de la tienda para contabilidad (enlace firmado que dura 5 minutos). Si el pedido se cancela (webhook `orders/cancelled`), el cobro se cierra; un pago que llegue después se etiqueta `codi-pago-pedido-cancelado` para devolverlo. Sus llamadas van a `/admin/orders/{id}` con el ID token que Shopify agrega solo, por eso `application_url` tiene que estar en el dominio de la API.
+4. **Bloque del pedido en el admin**: abre cualquier pedido, elige el ícono de bloques de apps y agrega "Cobro CoDi del pedido". Muestra el estado, cómo supimos del pago (aviso de pey confirmado con `GET /transaction/{id}`, consulta mientras el cliente esperaba o barrido), cuánto habría costado ese pedido con tarjeta y lo ahorrado en el mes, la clave de rastreo, los pagos dobles con banco, últimos 4 de la CLABE y rastreo para devolverlos (se leen de pey en cada consulta, no se guardan), el link de pago del cliente con botones para mandarlo por WhatsApp, correo o SMS (se abren en tu app con el mensaje listo; no guardamos el celular ni el correo), los datos para buscar el pago en el CEP de Banxico, el botón "Verificar el pago con pey ahora" y el CSV de pagos CoDi de la tienda para contabilidad (enlace firmado que dura 5 minutos). Si el pedido se cancela (webhook `orders/cancelled`), el cobro se cierra; un pago que llegue después se etiqueta `codi-pago-pedido-cancelado` para devolverlo. Sus llamadas van a `/admin/orders/{id}` con el ID token que Shopify agrega solo, por eso `application_url` tiene que estar en el dominio de la API.
 
 ## Pruebas manuales
 

@@ -8,6 +8,12 @@ Tu tienda de Shopify cobra con la app del banco de tu cliente (CoDi), sin comisi
 
 Proyecto para el Shopify Bounty del Hackatón México. Usa la API de pey para generar cobros CoDi (QR y notificación push) y reacciona a sus webhooks firmados. No es un producto oficial de pey, de Banxico ni de Shopify.
 
+## El problema
+
+En México, una tienda en línea que cobra por transferencia vive con dos molestias. Primero, tiene que creerle a una captura de pantalla del cliente o revisar su banco a mano antes de surtir el pedido. Segundo, si cobra con tarjeta para evitarlo, paga comisión: con Shopify Payments en el plan Basic son 3.5% + $3.00 MXN por pedido ([shopify.com/mx/precios](https://www.shopify.com/mx/precios), 14-dic-2026).
+
+CoDi resuelve las dos: el cliente paga desde la app de su banco, sin tarjeta, y según [Banco de México](https://www.banxico.org.mx/sistemas-de-pago/codi-cobro-digital-banco-me.html) las operaciones no generan comisiones adicionales; [pey](https://pey.mx/codi) tampoco cobra comisión por cobro hoy. Ya Quedó conecta eso con Shopify: el pedido se marca pagado solo cuando pey confirma el pago, en la tienda o en un cobro mandado por WhatsApp.
+
 ## Para revisores
 
 ### Pruébalo en 3 minutos
@@ -45,6 +51,13 @@ Las capturas tienen tapados el correo del cliente, la cuenta de origen, el núme
 4. **Cobro rápido por WhatsApp, sin carrito.** Para quien vende por WhatsApp o Instagram: en la página de la app, la tienda escribe concepto y monto; creamos el pedido en Shopify (`orderCreate`) y su cobro CoDi, y le damos el link listo para WhatsApp, correo o SMS. Cuando el cliente paga, el pedido se marca solo. Código: `cobro_rapido` en [`backend/handlers/instalar.py`](backend/handlers/instalar.py).
 5. **Cuánto se ahorró la tienda.** Cada pedido pagado dice cuánto habría costado con tarjeta, y el bloque suma el mes. Usamos la tarifa publicada de Shopify Payments para el plan Basic en México, 3.5% + $3.00 MXN por pedido con tarjeta en línea ([shopify.com/mx/precios](https://www.shopify.com/mx/precios), leída el 14-dic-2026; la página no dice si incluye IVA). Del lado de CoDi no hay comisión que restar: pey publica "Cero comisiones" en [pey.mx/codi](https://pey.mx/codi), sus [términos del API](https://pey.mx/legal/terminos-api) (13-oct-2026) dicen que el servicio es gratuito y que, si algún día cobra, avisará con 30 días y nunca será un porcentaje de los cobros. En nuestros pagos reales, la transacción de pey trae `applicationFee` vacío y ninguna comisión en `amountBreakdown`. Lo único que podría cobrar algo es el banco de la tienda por recibir transferencias. También va en el CSV de contabilidad.
 
+### Lo demás que cubre
+
+- **Pedido cancelado:** si la tienda cancela el pedido (`orders/cancelled`), el cobro se cierra. Un pago que llegue después se etiqueta `codi-pago-pedido-cancelado` para devolverlo.
+- **Plazo de pago:** a las 48 horas sin pago, el pedido se etiqueta `codi-sin-pago`. Cancelarlo y regresar el inventario es opcional y viene apagado (ver [Desplegar](#desplegar)).
+- **Privacidad:** el celular del cobro push no se guarda. Hay aviso de privacidad en `/privacidad`, y se atienden `customers/data_request`, `customers/redact` y `shop/redact`.
+- **CSV de contabilidad:** desde el bloque del pedido, con cada pago CoDi de la tienda, cómo supimos de él y la comisión de tarjeta que no se pagó.
+
 ### Dónde está cada requisito
 
 | Requisito | Dónde |
@@ -53,16 +66,29 @@ Las capturas tienen tapados el correo del cliente, la cuenta de origen, el núme
 | APIs con API Gateway + Lambda en Python | `HttpApi` con límite de 20 peticiones por segundo ([`infra/yaquedo_stack.py`](infra/yaquedo_stack.py)) y cuatro Lambdas en Python 3.12 en [`backend/handlers/`](backend/handlers/) |
 | DynamoDB | Tres tablas: tiendas, cobros (con índice por pedido y por estado) y webhooks ya recibidos |
 | Cobro CoDi con el API de pey | `POST /codi/qr` y `POST /codi/pn` en [`backend/yaquedo/pey.py`](backend/yaquedo/pey.py) |
-| Reaccionar al resultado | Webhook de pey verificado con Standard Webhooks en [`backend/yaquedo/firmas.py`](backend/yaquedo/firmas.py) y deduplicado por `webhook-id` ([`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py)) |
+| Reaccionar al resultado | Webhook de pey verificado con Standard Webhooks en [`backend/yaquedo/firmas.py`](backend/yaquedo/firmas.py), deduplicado por `webhook-id` y confirmado con `GET /transaction/{id}` antes de marcar el pedido ([`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py)) |
 | Conciliación | Solo por ids y `externalMetadata`, nunca por el concepto: [`backend/yaquedo/conciliacion.py`](backend/yaquedo/conciliacion.py). Cubre pagado, duplicado, vencido, monto distinto y cobro desconocido |
 | Efecto en Shopify | `orderMarkAsPaid`, etiqueta y nota en [`backend/yaquedo/shopify.py`](backend/yaquedo/shopify.py) |
 | Interfaz para el cliente | Extensión de checkout en [`shopify-app/extensions/pago-banco/`](shopify-app/extensions/pago-banco/) |
 | Pruebas | `make test` corre las del backend y las del stack |
 
+### Cómo usamos el API de pey
+
+| Llamada de pey | Para qué | Dónde |
+| --- | --- | --- |
+| `POST /codi/qr` | Crear el cobro con QR de cada pedido, y uno nuevo si vence (hasta 10 renovaciones) | [`backend/yaquedo/cargos.py`](backend/yaquedo/cargos.py) |
+| `POST /codi/pn` | Mandar el cobro al celular del cliente (como mucho 3 por pedido, uno por minuto) | [`backend/yaquedo/cargos.py`](backend/yaquedo/cargos.py) |
+| Webhooks `codi.qr.payment_received` y `codi.pn.payment_received` | Saber que el cliente pagó. Firma Standard Webhooks, deduplicados por `webhook-id` | [`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py) |
+| `GET /transaction/{id}` | Confirmar cada aviso antes de marcar el pedido, y leer banco, últimos 4 dígitos y clave de rastreo de un pago doble para devolverlo | `confirmar_en_pey` en [`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py), [`backend/yaquedo/admin.py`](backend/yaquedo/admin.py) |
+| `GET /transaction/codi/qr/{id}` | Mientras el cliente espera en la página, preguntar por sus QR si el aviso tarda (cada 20 s como mucho) | `del_cobro` en [`backend/yaquedo/rescate.py`](backend/yaquedo/rescate.py) |
+| `GET /transaction/api-key` | El barrido de cada 5 minutos busca pagos cuyo aviso nunca llegó; también valida la llave de una tienda nueva sin mover dinero | `pagos_perdidos` en [`backend/yaquedo/rescate.py`](backend/yaquedo/rescate.py), [`backend/handlers/instalar.py`](backend/handlers/instalar.py) |
+
+Cada cobro lleva en `metadata.externalMetadata` la tienda, el pedido y el id del cobro: así se concilia sin depender del concepto. No usamos `POST /bank-account` (no registramos CLABEs) ni los links de pago de pey, porque el link de Ya Quedó crea y marca un pedido de Shopify.
+
 ### Qué no hace (todavía)
 
 - Se instala con OAuth en cualquier tienda de nuestra organización. Para tiendas de otras organizaciones falta la revisión del App Store de Shopify (ver [Instalación en cada tienda](#instalación-en-cada-tienda)).
-- Si un cobro vence, pey no manda aviso. Un barrido cada 5 minutos lo marca como vencido por la hora, sin consultar a pey, y el cliente puede pedir un QR nuevo.
+- Si un cobro vence, pey no manda aviso. El barrido de cada 5 minutos primero le pregunta a pey si hubo un pago que no avisó; si no lo hubo, lo marca como vencido por la hora y el cliente puede pedir un QR nuevo. Si el pago llega después, el barrido igual lo encuentra.
 - En la demo, el dinero va a la cuenta de prueba de pey, no a una tienda real.
 - Nunca registra CLABEs (no llama a `POST /bank-account`) y nunca recibe ni guarda el dinero: va directo del banco del cliente a la cuenta de la tienda.
 
@@ -72,13 +98,28 @@ Las capturas tienen tapados el correo del cliente, la cuenta de origen, el núme
 | --- | --- |
 | `infra/` | AWS CDK en Python: un stack con API Gateway, Lambdas y DynamoDB |
 | `backend/` | Lambdas en Python 3.12 y sus pruebas (`pytest`) |
-| `shopify-app/` | App de Shopify (Shopify CLI) y extensión de la página de "Gracias" |
+| `shopify-app/` | App de Shopify (Shopify CLI) con dos extensiones: `pago-banco` (QR y cobro al celular en "Gracias" y en "Estado del pedido") y `bloque-pedido` (bloque del pedido en el admin) |
 | `docs/` | Capturas de la prueba con dinero real del 14-dic-2026 |
+| `.github/workflows/` | Pruebas del backend y del stack en cada PR |
+
+Rutas de la API, todas en [`infra/yaquedo_stack.py`](infra/yaquedo_stack.py):
+
+| Ruta | Para qué |
+| --- | --- |
+| `POST /webhooks/shopify` | `orders/create`, `orders/cancelled`, `app/uninstalled` y los tres webhooks de privacidad de Shopify (HMAC) |
+| `POST /webhooks/pey/{tienda}` | Avisos de pago de pey (Standard Webhooks) |
+| `GET /charges/...`, `POST /charges/{token}/push` y `/renew` | Lo que usa la extensión de checkout: estado del cobro, cobro al celular, QR nuevo |
+| `GET /pagar/{token}` | Página de pago para abrir fuera de Shopify (el link del cobro rápido) |
+| `GET /app`, `GET /auth/callback`, `/tienda/{sesión}` | Instalación con OAuth, alta de la llave de pey y cobro rápido |
+| `/admin/...` | Bloque del pedido en el admin (con el ID token de Shopify) y CSV de contabilidad |
+| `GET /estado`, `GET /estado.json` | Estado en vivo, sin datos de clientes |
+| `GET /privacidad` | Aviso de privacidad |
 
 ## Reglas de seguridad
 
 - Ninguna llave (pey, secreto del webhook, Shopify, AWS) va en el repo. Viven en SSM Parameter Store como `SecureString`.
 - El código nunca llama a `POST /bank-account`: no registra CLABEs.
+- Las Lambdas solo leen parámetros bajo `/yaquedo/`, y solo pueden escribir o borrar tres por tienda: `shops/<tienda>/shopify_token`, `pey_api_key` y `pey_webhook_secret`. Las llaves de la app no las pueden cambiar.
 
 ## Instalación en cada tienda
 
@@ -95,12 +136,35 @@ Cada tienda cobra con su propia cuenta de pey; el dinero nunca pasa por nosotros
 
 ## Cómo funciona
 
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant S as Shopify
+    participant Y as Ya Quedó (AWS)
+    participant P as pey
+    participant B as Banco del cliente
+    C->>S: Compra y elige "CoDi" en el checkout
+    S->>Y: orders/create (HMAC)
+    Y->>P: POST /codi/qr o /codi/pn
+    P-->>Y: QR o cobro al celular
+    Y-->>C: Página con el QR y cuenta regresiva
+    C->>B: Escanea y confirma en su app
+    B->>P: Transferencia CoDi
+    P->>Y: codi.qr.payment_received (firmado)
+    Y->>P: GET /transaction/{id}: ¿pagado por el mismo monto?
+    P-->>Y: PAID
+    Y->>S: orderMarkAsPaid + etiqueta + clave de rastreo
+    Y-->>C: "Ya quedó"
+```
+
+En el cobro rápido por WhatsApp, los dos primeros pasos cambian: la tienda escribe concepto y monto, Ya Quedó crea el pedido con `orderCreate` y su cobro, y el cliente abre el link. De ahí en adelante es igual.
+
 1. El cliente elige "Paga desde la app de tu banco (CoDi)" en el checkout.
 2. Shopify manda `orders/create` a `/webhooks/shopify` (HMAC verificado). Si el método de pago es el nuestro, se crea un cobro CoDi en pey (`POST /codi/qr`) y su token firmado se guarda en el pedido.
 3. La extensión muestra el QR y, en el celular, un campo para recibir el cobro por push (`POST /codi/pn`).
 4. pey manda `codi.qr.payment_received` o `codi.pn.payment_received` a `/webhooks/pey/<tienda>`. Se verifica con Standard Webhooks y se deduplica por `webhook-id`.
 5. Se concilia por ids y `externalMetadata` (nunca por el concepto) y se llama a `orderMarkAsPaid`, con la etiqueta `codi-pagado` y la clave de rastreo en la nota.
-6. Un barrido cada 5 minutos marca los cobros vencidos (pey no avisa cuando un cobro vence) y reintenta lo que Shopify no aceptó.
+6. Un barrido cada 5 minutos le pregunta a pey por pagos cuyo aviso no llegó (`GET /transaction/api-key`) y los procesa igual que un aviso. Después marca los cobros vencidos (pey no avisa cuando un cobro vence) y reintenta lo que Shopify no aceptó.
 
 ## Desplegar
 
@@ -109,6 +173,10 @@ Requisitos: Python 3.12, Node 20+, AWS CLI con credenciales, AWS CDK.
     make setup
     make test
     make deploy REGION=<tu-región>
+
+Nosotros desplegamos en `us-east-2`. Para cambiar el plazo de pago o encender la cancelación de pedidos sin pago:
+
+    make deploy REGION=<tu-región> CDK_ARGS="-c plazoPagoHoras=24 -c cancelarSinPago=true"
 
 La salida `ApiUrl` es la base de todas las URLs. Después:
 
@@ -119,7 +187,11 @@ La salida `ApiUrl` es la base de todas las URLs. Después:
 2. En `shopify-app/shopify.app.toml` pon tu `client_id` y `<ApiUrl>`, y corre `shopify app deploy`.
 3. Instala la app en la tienda (abre `<ApiUrl>/app?shop=<tienda>.myshopify.com`). Al terminar llegas a la página de alta: pega tu API key de pey y el secreto del webhook, y en el portal de pey apunta el webhook a la URL que te muestra (`<ApiUrl>/webhooks/pey/<tienda>`).
 4. En el editor del checkout, agrega el bloque "Pago desde la app de tu banco" en "Gracias" y en "Estado del pedido", con la URL de la API.
-5. Crea el método de pago manual "Paga desde la app de tu banco (CoDi)".
+5. Crea el método de pago manual "Paga desde la app de tu banco (CoDi)". El backend reconoce el pedido porque el nombre incluye `codi`.
+6. En cualquier pedido del admin, agrega el bloque de apps "Cobro CoDi del pedido".
+7. Revisa que `<ApiUrl>/estado` responda.
+
+Los detalles de la app de Shopify (extensiones, `network_access`, pruebas manuales) están en [`shopify-app/README.md`](shopify-app/README.md).
 
 ## Qué es real y qué no
 
@@ -132,3 +204,23 @@ La salida `ApiUrl` es la base de todas las URLs. Después:
   - `metadata.clabe` es de quien paga: no la usamos para conciliar.
 - El código nunca llama a `POST /bank-account`.
 - Ya Quedó nunca recibe ni guarda el dinero: va directo de la cuenta del cliente a la de la tienda.
+- Los números de `/estado` incluyen los pagos de prueba del equipo y de quien pruebe las tiendas de demostración.
+
+## Licencia y componentes de terceros
+
+El código de Ya Quedó no tiene licencia abierta: todos los derechos reservados (ver [`LICENSE`](LICENSE)). Lo hicimos así a propósito. Si gana el Shopify Bounty, la sección 15 de las [Reglas del Hackatón](https://hackatonmexico.com/reglas) pide cederle a pey los derechos patrimoniales del entregable, y una licencia abierta dada antes le habría dado a cualquiera los mismos permisos.
+
+Lo que usa de terceros, cada cosa con su propia licencia (revisadas en los metadatos de cada paquete el 14-dic-2026). Todas permiten usarlas dentro de un producto cedido o cerrado:
+
+| Componente | Para qué | Licencia | Dónde corre |
+| --- | --- | --- | --- |
+| [`standardwebhooks`](https://pypi.org/project/standardwebhooks/) 1.4.2 | Verificar la firma de los avisos de pey | MIT | Lambda |
+| [`segno`](https://pypi.org/project/segno/) 1.6.6 | Dibujar el QR en la página de pago | BSD | Lambda |
+| `boto3` | DynamoDB y SSM | Apache-2.0 | Lambda (viene en el runtime) |
+| [`aws-cdk-lib`](https://pypi.org/project/aws-cdk-lib/) 2 y `constructs` 10 | Definir la infraestructura | Apache-2.0 | Solo al desplegar |
+| [`@shopify/ui-extensions`](https://www.npmjs.com/package/@shopify/ui-extensions) 2026.10 | Componentes de las extensiones | MIT | Shopify |
+| [`preact`](https://www.npmjs.com/package/preact) y [`@preact/signals`](https://www.npmjs.com/package/@preact/signals) | Interfaz de las extensiones | MIT | Shopify |
+| `@shopify/cli` | Publicar la app | MIT | Solo al desplegar |
+| `pytest` y `moto` | Pruebas | MIT y Apache-2.0 | Solo en pruebas |
+
+Servicios: el API de pey, Shopify y AWS. Todo el código del repo se escribió durante el hackatón, desde el 13-dic-2026.
