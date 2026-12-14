@@ -221,7 +221,7 @@ function Bloque() {
           <s-text tone="subdued">
             Este mes: {datos.ahorro.pedidos} pedidos pagados con CoDi, ${datos.ahorro.cobradoMxn} MXN cobrados y $
             {datos.ahorro.comisionNoPagadaMxn} MXN de comisión de tarjeta que no pagaste. Tarifa de referencia:{' '}
-            {datos.ahorro.tarifa}, según shopify.com/mx/precios ({datos.ahorro.leida}). No descuenta lo que cobre pey.
+            {datos.ahorro.tarifa}, según shopify.com/mx/precios ({datos.ahorro.leida}). pey hoy no cobra comisión por cobro; tu banco podría cobrar por recibir transferencias.
           </s-text>
         )}
 

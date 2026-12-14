@@ -48,7 +48,7 @@ def pagina(r: dict) -> str:
         _tarjeta(str(r["pagosDoblesDetectados"]), "pagos dobles detectados",
                  "Se avisan al cliente y a la tienda con banco y clave de rastreo para devolverlos."),
         _tarjeta(f"${r['comisionDeTarjetaNoPagadaMxn']}", "de comisión de tarjeta que no se pagó",
-                 f"Con la tarifa {t['texto']}, leída en {t['fuente']} el {t['leida']}. No descuenta lo que cobre pey."),
+                 f"Con la tarifa {t['texto']}, leída en {t['fuente']} el {t['leida']}. pey hoy no cobra comisión por cobro (pey.mx/codi)."),
         _tarjeta(str(r["tiendasConectadas"]), "tiendas conectadas", "Cada una con su propia cuenta de pey."),
     ])
     ultimo = html_lib.escape(r["ultimoPago"] or "todavía no hay pagos")
