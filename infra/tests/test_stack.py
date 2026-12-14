@@ -38,7 +38,8 @@ def test_api_con_throttling_y_rutas(tmp_path):
         "DefaultRouteSettings": {"ThrottlingRateLimit": 20, "ThrottlingBurstLimit": 40},
     })
     for ruta in ("POST /webhooks/pey/{shopId}", "POST /webhooks/shopify", "GET /charges/{token}",
-                 "POST /charges/{token}/push", "POST /charges/{token}/renew", "GET /pagar/{token}"):
+                 "POST /charges/{token}/push", "POST /charges/{token}/renew", "GET /pagar/{token}",
+                 "GET /charges/por-pedido/{orderGid}", "GET /pagar/por-pedido/{orderGid}"):
         t.has_resource_properties("AWS::ApiGatewayV2::Route", {"RouteKey": ruta})
 
 
