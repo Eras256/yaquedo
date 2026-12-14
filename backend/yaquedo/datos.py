@@ -146,6 +146,22 @@ def marcar_cancelado(charge_id: str) -> bool:
     return cerrado
 
 
+def marcar_sin_pago(charge_id: str, ahora: int) -> bool:
+    """Una sola vez por cobro, y solo si sigue sin pagar."""
+    return _condicional(lambda: charges().update_item(
+        Key={"chargeId": charge_id},
+        UpdateExpression="SET sinPago = :a",
+        ConditionExpression="#s IN (:p, :v) AND attribute_not_exists(sinPago)",
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={":a": ahora, ":p": "PENDIENTE", ":v": "VENCIDO"},
+    ))
+
+
+def desmarcar_sin_pago(charge_id: str) -> None:
+    """Si Shopify falló, el siguiente barrido lo vuelve a intentar."""
+    charges().update_item(Key={"chargeId": charge_id}, UpdateExpression="REMOVE sinPago")
+
+
 def tiendas() -> list[dict]:
     return shops().scan().get("Items", [])
 

@@ -72,6 +72,20 @@ def duplicado(cargo: dict, pago) -> None:
             log.exception("Shopify falló al marcar duplicado el cargo %s", cargo["chargeId"])
 
 
+def sin_pago(cargo: dict, horas: int, cancelar: bool) -> bool:
+    destino = _tienda(cargo["shop"])
+    if not destino or not cargo.get("orderId"):
+        return False
+    try:
+        _en_shopify(cargo["shop"], destino, shopify.marcar_sin_pago, cargo["orderId"], horas)
+        if cancelar:
+            _en_shopify(cargo["shop"], destino, shopify.cancelar_sin_pago, cargo["orderId"], horas)
+    except Exception:
+        log.exception("Shopify falló con el pedido sin pago del cargo %s", cargo["chargeId"])
+        return False
+    return True
+
+
 def pedido_cancelado(cargo: dict, pago) -> None:
     destino = _tienda(cargo["shop"])
     if destino and cargo.get("orderId"):

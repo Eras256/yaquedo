@@ -100,6 +100,25 @@ def marcar_pago_cancelado(dominio: str, token: str, order_id: str, monto, tracki
                   "Devolver por SPEI al cliente.")
 
 
+def marcar_sin_pago(dominio: str, token: str, order_id: str, horas: int) -> None:
+    gid = _gid(order_id)
+    _etiquetar(dominio, token, gid, "codi-sin-pago")
+    _agregar_nota(dominio, token, gid, f"Sin pago CoDi en {horas} h. El cobro sigue abierto por si el cliente paga.")
+
+
+def cancelar_sin_pago(dominio: str, token: str, order_id: str, horas: int) -> None:
+    """orderCancel (Admin GraphQL 2026-10): orderId, reason y restock obligatorios; asíncrono e irreversible."""
+    r = graphql(
+        dominio, token,
+        "mutation($id: ID!, $nota: String) { orderCancel(orderId: $id, reason: DECLINED, restock: true, "
+        "notifyCustomer: false, staffNote: $nota) { orderCancelUserErrors { field message code } } }",
+        {"id": _gid(order_id), "nota": f"Ya Quedó: sin pago CoDi en {horas} h"},
+    )
+    errores = (r.get("orderCancel") or {}).get("orderCancelUserErrors")
+    if errores:
+        raise RuntimeError(f"Shopify orderCancel: {errores}")
+
+
 def marcar_monto_distinto(dominio: str, token: str, order_id: str, monto, tracking_key: str) -> None:
     gid = _gid(order_id)
     _etiquetar(dominio, token, gid, "codi-monto-distinto")
