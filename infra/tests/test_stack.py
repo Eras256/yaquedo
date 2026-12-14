@@ -41,7 +41,8 @@ def test_api_con_throttling_y_rutas(tmp_path):
                  "POST /charges/{token}/push", "POST /charges/{token}/renew", "GET /pagar/{token}",
                  "GET /charges/por-pedido/{orderGid}", "GET /pagar/por-pedido/{orderGid}",
                  "GET /admin/orders/{orderId}", "POST /admin/orders/{orderId}/verify",
-                 "POST /admin/export", "GET /admin/export/{firma}"):
+                 "POST /admin/export", "GET /admin/export/{firma}", "GET /app", "GET /auth/callback",
+                 "GET /tienda/{sesion}", "POST /tienda/{sesion}"):
         t.has_resource_properties("AWS::ApiGatewayV2::Route", {"RouteKey": ruta})
 
 
@@ -58,9 +59,16 @@ def test_secretos_solo_por_ssm_y_sin_llaves_en_el_entorno(tmp_path):
         assert not any(("KEY" in k or "SECRET" in k or "TOKEN" in k) for k in variables)
 
 
-def test_solo_puede_sobrescribir_el_token_de_shopify(tmp_path):
+def test_solo_escribe_los_secretos_de_cada_tienda_nunca_los_de_la_app(tmp_path):
     t = _plantilla(tmp_path)
+    vistos = 0
     for politica in t.find_resources("AWS::IAM::Policy").values():
         for st in politica["Properties"]["PolicyDocument"]["Statement"]:
-            if st["Action"] == "ssm:PutParameter":
-                assert "shops/*/shopify_token" in str(st["Resource"])
+            acciones = st["Action"] if isinstance(st["Action"], list) else [st["Action"]]
+            if {"ssm:PutParameter", "ssm:DeleteParameter"} & set(acciones):
+                vistos += 1
+                recursos = str(st["Resource"])
+                assert "/app/" not in recursos
+                for p in ("shops/*/shopify_token", "shops/*/pey_api_key", "shops/*/pey_webhook_secret"):
+                    assert p in recursos
+    assert vistos

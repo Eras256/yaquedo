@@ -1,6 +1,6 @@
 # App de Shopify de Ya Quedó
 
-App personalizada para una sola tienda, hecha con Shopify CLI (API `2026-10`). Pide solo el scope `write_orders` y trae una extensión, `pago-banco`, para dos páginas:
+App que se instala con OAuth en cada tienda, hecha con Shopify CLI (API `2026-10`). Pide solo el scope `write_orders` y trae una extensión, `pago-banco`, para dos páginas:
 
 | Página | Target |
 | --- | --- |

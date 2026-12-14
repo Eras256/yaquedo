@@ -53,8 +53,7 @@ Las capturas tienen tapados el correo del cliente, la cuenta de origen, el núme
 
 ### Qué no hace (todavía)
 
-- Es una app para **una sola tienda**. En [Una sola tienda](#una-sola-tienda-y-cómo-sería-para-varias) explicamos cómo sería para varias.
-- El token de admin de Shopify se carga a mano en SSM.
+- Se instala con OAuth en cualquier tienda de nuestra organización. Para tiendas de otras organizaciones falta la revisión del App Store de Shopify (ver [Instalación en cada tienda](#instalación-en-cada-tienda)).
 - Si un cobro vence, pey no manda aviso. Un barrido cada 5 minutos lo marca como vencido por la hora, sin consultar a pey, y el cliente puede pedir un QR nuevo.
 - En la demo, el dinero va a la cuenta de prueba de pey, no a una tienda real.
 - Nunca registra CLABEs (no llama a `POST /bank-account`) y nunca recibe ni guarda el dinero: va directo del banco del cliente a la cuenta de la tienda.
@@ -73,11 +72,18 @@ Las capturas tienen tapados el correo del cliente, la cuenta de origen, el núme
 - Ninguna llave (pey, secreto del webhook, Shopify, AWS) va en el repo. Viven en SSM Parameter Store como `SecureString`.
 - El código nunca llama a `POST /bank-account`: no registra CLABEs.
 
-## Una sola tienda (y cómo sería para varias)
+## Instalación en cada tienda
 
-Para el hackatón, Ya Quedó se instala como **app personalizada en una sola tienda**: no se publica en el App Store, porque Shopify no permite ahí apps que cobren fuera de su checkout. El token de admin de la tienda (`write_orders`) se guarda a mano en SSM (`/yaquedo/shops/<tienda>/shopify_token`).
+Ya Quedó se instala con el flujo OAuth de Shopify (authorization code grant):
 
-Para varias tiendas, se agregaría una Lambda `shopify_auth` con el flujo OAuth de Shopify y un `state` contra CSRF. Al instalar, guardaría el token de cada tienda en SSM y su registro en la tabla `shops`. El resto ya funciona por tienda: cada una tiene su API key de pey, su secreto de webhook y su URL `/webhooks/pey/<tienda>`.
+1. La tienda abre la app: `GET /app?shop=<tienda>.myshopify.com` la manda a autorizar el permiso `write_orders`, con un `state` firmado que vence en 10 minutos y sirve una sola vez.
+2. Shopify regresa a `GET /auth/callback`. Revisamos la firma HMAC de Shopify, el dominio de la tienda y el `state`, cambiamos el `code` por un token que vence en una hora (`expiring=1`) y lo guardamos con su refresh token en SSM (`/yaquedo/shops/<tienda>/shopify_token`). El token se renueva solo; cada renovación guarda el par nuevo.
+3. La tienda llega a su página de alta (`/tienda/<sesión>`, firmada, 1 hora): pega su propia API key de pey y el secreto de su webhook. Validamos la llave con una consulta de solo lectura a pey antes de guardarla en SSM, y nunca la volvemos a mostrar. Ahí mismo ve la URL de su webhook: `/webhooks/pey/<tienda>`.
+4. Al desinstalar (`app/uninstalled`) se borran de SSM el token de Shopify y las dos llaves de pey de esa tienda.
+
+Cada tienda cobra con su propia cuenta de pey; el dinero nunca pasa por nosotros.
+
+**Límite de Shopify, dicho tal cual:** para instalarla en tiendas de otras organizaciones, Shopify pide distribución pública (revisión del App Store) y, para apps personalizadas creadas desde el 20-nov-2026, una lista de IPs permitidas. Mientras tanto se puede instalar en las tiendas de desarrollo de nuestra organización, que es como la probamos.
 
 ## Cómo funciona
 
@@ -101,11 +107,9 @@ La salida `ApiUrl` es la base de todas las URLs. Después:
 1. Guarda los secretos en SSM (`SecureString`):
    - `/yaquedo/app/token_key` (aleatorio, `openssl rand -hex 32`)
    - `/yaquedo/app/shopify_api_secret`
-   - `/yaquedo/shops/<tienda>/pey_api_key`
-   - `/yaquedo/shops/<tienda>/pey_webhook_secret`
-   - `/yaquedo/shops/<tienda>/shopify_token`
-2. En el portal de pey, apunta el webhook de tu API key a `<ApiUrl>/webhooks/pey/<tienda>`.
-3. En `shopify-app/shopify.app.toml` pon tu `client_id` y `<ApiUrl>`, y corre `shopify app deploy`.
+   - `/yaquedo/app/shopify_client_id`
+2. En `shopify-app/shopify.app.toml` pon tu `client_id` y `<ApiUrl>`, y corre `shopify app deploy`.
+3. Instala la app en la tienda (abre `<ApiUrl>/app?shop=<tienda>.myshopify.com`). Al terminar llegas a la página de alta: pega tu API key de pey y el secreto del webhook, y en el portal de pey apunta el webhook a la URL que te muestra (`<ApiUrl>/webhooks/pey/<tienda>`).
 4. En el editor del checkout, agrega el bloque "Pago desde la app de tu banco" en "Gracias" y en "Estado del pedido", con la URL de la API.
 5. Crea el método de pago manual "Paga desde la app de tu banco (CoDi)".
 

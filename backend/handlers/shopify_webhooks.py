@@ -62,6 +62,9 @@ def handler(event, context):
         elif tema == "app/uninstalled":
             registro = datos.obtener_shop(shop) or {"shopId": shop}
             datos.guardar_shop(registro | {"estado": "DESINSTALADA"})
+            # El token ya no sirve; las llaves de pey son de la tienda y no las guardamos más tiempo del necesario.
+            for ruta in ("shopify_token", "pey_api_key", "pey_webhook_secret"):
+                secretos.borrar(f"shops/{shop}/{ruta}")
             resultado = "DESINSTALADA"
         elif tema == "shop/redact":
             datos.shops().delete_item(Key={"shopId": shop})

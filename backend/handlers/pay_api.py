@@ -136,6 +136,10 @@ def handler(event, context):
             "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
             "Content-Disposition": f'attachment; filename="pagos-codi-{shop}.csv"'}}
 
+    if ruta in ("GET /app", "GET /auth/callback", "GET /tienda/{sesion}", "POST /tienda/{sesion}"):
+        from handlers import instalar
+        return instalar.handler(event, ruta)
+
     if ruta == "GET /privacidad":
         return html(200, PRIVACIDAD)
 
