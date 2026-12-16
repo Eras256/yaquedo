@@ -41,7 +41,18 @@ Lo que ve la tienda, sin haber hecho nada:
 
 ![Pedido #1004 pagado en el admin de Shopify](docs/3-admin-pedido.png)
 
-Las capturas tienen tapados el correo del cliente, la cuenta de origen, el número de autorización y parte de la clave de rastreo. La cuenta de destino es la cuenta de prueba que publica pey.
+#### Y el cobro directo al celular, en otra tienda
+
+El 15 de diciembre instalamos la app con OAuth en la segunda tienda, una panadería, con otra llave de pey. Compramos unas conchas (pedido #1002, $0.01 MXN), escribimos el celular y el cobro llegó a la app de Banamex, sin escanear nada:
+
+- pey mandó `codi.pn.payment_received`, verificamos la firma y le volvimos a preguntar a pey por la transacción antes de marcar el pedido;
+- desde que el banco registró el pago hasta que el pedido quedó **Pagado** pasaron 4 segundos (clave de rastreo 0859…4960).
+
+| 1. El cliente escribe su celular | 2. El cobro le llega a su banco | 3. Pago hecho |
+| --- | --- | --- |
+| ![Página de Gracias de la panadería con el QR y el botón Mandar el cobro a mi celular](docs/7-panaderia-celular.png) | ![Cobro del pedido 1002 en la app del banco](docs/8-celular-confirmar.png) | ![Operación exitosa en la app del banco](docs/9-celular-exitosa.png) |
+
+Las capturas tienen tapados el correo del cliente, la cuenta de origen, el número de autorización y parte de la clave de rastreo. La cuenta de destino, en las dos tiendas, es la cuenta de prueba que publica pey.
 
 ### Cinco cosas que hace Ya Quedó, y cómo comprobarlas
 
@@ -196,7 +207,7 @@ Los detalles de la app de Shopify (extensiones, `network_access`, pruebas manual
 ## Qué es real y qué no
 
 - Los cobros son reales y van al ambiente productivo de pey. En la demo, el dinero va a la cuenta de prueba que publica pey.
-- Probado el 14-dic-2026 con un pago real de $0.01 desde la app de Banamex.
+- Probado con pagos reales de $0.01 desde la app de Banamex: por QR (14-dic-2026) y con el cobro directo al celular (15-dic-2026), en dos tiendas.
 - Hallazgos sobre la API que publicaron otros participantes del hackatón (no todos los comprobamos nosotros) y cómo los manejamos:
   - Un cobro sin `numRef` lo rechaza el banco: siempre lo mandamos.
   - Un cobro vencido no manda evento: lo cubre el barrido.
