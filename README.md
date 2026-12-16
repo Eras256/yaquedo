@@ -35,11 +35,11 @@ El 14 de diciembre de 2026 compramos el producto de prueba (pedido #1004, $0.01 
 
 | 1. Después de comprar | 2. En la app del banco | 3. Pago hecho | 4. La página cambia sola |
 | --- | --- | --- | --- |
-| ![QR en la página de Gracias](docs/1-gracias-qr.png) | ![Confirmación del cobro CoDi en la app del banco](docs/4-banco-confirmar.png) | ![Operación exitosa en la app del banco](docs/6-banco-exitosa.png) | ![Pago recibido en la página de Gracias](docs/2-gracias-pagado.png) |
+| <img src="docs/1-gracias-qr.png" width="210" alt="QR en la página de Gracias"> | <img src="docs/4-banco-confirmar.png" width="210" alt="Confirmación del cobro CoDi en la app del banco"> | <img src="docs/6-banco-exitosa.png" width="210" alt="Operación exitosa en la app del banco"> | <img src="docs/2-gracias-pagado.png" width="210" alt="Pago recibido en la página de Gracias"> |
 
 Lo que ve la tienda, sin haber hecho nada:
 
-![Pedido #1004 pagado en el admin de Shopify](docs/3-admin-pedido.png)
+<img src="docs/3-admin-pedido.png" width="520" alt="Pedido #1004 pagado en el admin de Shopify">
 
 #### Y el cobro directo al celular, en otra tienda
 
@@ -50,9 +50,13 @@ El 15 de diciembre instalamos la app con OAuth en la segunda tienda, una panader
 
 | 1. El cliente escribe su celular | 2. El cobro le llega a su banco | 3. Pago hecho |
 | --- | --- | --- |
-| ![Página de Gracias de la panadería con el QR y el botón Mandar el cobro a mi celular](docs/7-panaderia-celular.png) | ![Cobro del pedido 1002 en la app del banco](docs/8-celular-confirmar.png) | ![Operación exitosa en la app del banco](docs/9-celular-exitosa.png) |
+| <img src="docs/7-panaderia-celular.png" width="300" alt="Página de Gracias de la panadería con el QR y el botón Mandar el cobro a mi celular"> | <img src="docs/8-celular-confirmar.png" width="220" alt="Cobro del pedido 1002 en la app del banco"> | <img src="docs/9-celular-exitosa.png" width="220" alt="Operación exitosa en la app del banco"> |
 
-Las capturas tienen tapados el correo del cliente, la cuenta de origen, el número de autorización y parte de la clave de rastreo. La cuenta de destino, en las dos tiendas, es la cuenta de prueba que publica pey.
+Así quedó el pedido en el admin de la panadería, sin que nadie lo tocara:
+
+<img src="docs/10-admin-celular.png" width="620" alt="Pedido #1002 pagado en el admin de Shopify">
+
+En las capturas tapamos o recortamos los datos del cliente, la cuenta de origen, el beneficiario, el número de autorización y parte de la clave de rastreo. La cuenta de destino, en las dos tiendas, es la cuenta de prueba que publica pey.
 
 ### Cinco cosas que hace Ya Quedó, y cómo comprobarlas
 
