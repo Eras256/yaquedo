@@ -341,18 +341,6 @@ function Pendiente({cargo, monto, pedido, api}) {
         Paga {monto}
         {pedido} desde la app de tu banco
       </s-heading>
-      <s-ordered-list>
-        <s-list-item>Abre la app de tu banco y elige pagar con código QR.</s-list-item>
-        <s-list-item>Escanea este código y confirma el pago.</s-list-item>
-      </s-ordered-list>
-      {cargo.qrString && (
-        <s-qr-code content={cargo.qrString} accessibilityLabel={`Código QR para pagar ${monto}`} />
-      )}
-      <s-text>
-        Esperando tu pago… El código vence en {reloj}. Si vence, te damos uno nuevo solo. Esta sección
-        se actualiza sola.
-      </s-text>
-      <s-divider />
       {pushHecho ? (
         <s-banner tone="success" heading="Te mandamos el cobro a la app de tu banco">
           <s-paragraph>Acéptalo ahí. No escanees también el QR, para no pagar dos veces.</s-paragraph>
@@ -360,6 +348,16 @@ function Pendiente({cargo, monto, pedido, api}) {
       ) : (
         <Celular api={api} onEnviado={() => setPushHecho(true)} />
       )}
+      <s-divider />
+      <s-text type="strong">{pushHecho ? '¿No te llegó? Escanea el QR' : 'O escanea el QR desde otro dispositivo'}</s-text>
+      <s-text>Abre la app de tu banco, elige pagar con código QR, escanéalo y confirma el pago.</s-text>
+      {cargo.qrString && (
+        <s-qr-code content={cargo.qrString} accessibilityLabel={`Código QR para pagar ${monto}`} />
+      )}
+      <s-text>
+        Esperando tu pago… El código vence en {reloj}. Si vence, te damos uno nuevo solo. Esta sección
+        se actualiza sola.
+      </s-text>
     </s-stack>
   );
 }
@@ -400,7 +398,7 @@ function Celular({api, onEnviado}) {
 
   return (
     <s-stack gap="base">
-      <s-text>¿Estás en tu celular? Te mandamos el cobro a la app de tu banco.</s-text>
+      <s-text>Escribe tu celular y el cobro te llega a la app de tu banco, sin escanear nada.</s-text>
       <s-text-field
         label="Tu celular (10 dígitos)"
         autocomplete="tel-national"

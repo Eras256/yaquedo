@@ -244,7 +244,7 @@ small{color:#666}.aviso{background:#fff4d6;color:#6b4a00;padding:.8rem;border-ra
 <div id="qr"></div>
 <div class="estado" id="estado">Cargando…</div>
 <div class="aviso" id="dobles" hidden></div>
-<form id="push" hidden><p>¿Estás en tu celular? Te mandamos el cobro a la app de tu banco:</p>
+<form id="push" hidden><p>Escribe tu celular y el cobro te llega a la app de tu banco:</p>
 <input id="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" autocomplete="tel-national">
 <button>Enviar cobro</button><p><small>Uso tu número solo para este cobro. <a href="../privacidad">Aviso de privacidad</a></small></p></form>
 <button id="renovar" hidden>Generar un QR nuevo</button>
@@ -259,6 +259,8 @@ function reloj(){
     "Este código vence en "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+".";
 }
 setInterval(reloj,1000);
+// En un celular no puedes escanear tu propia pantalla: primero el cobro a la app del banco y luego el QR.
+if(matchMedia("(pointer:coarse)").matches) $("qr").before($("push"));
 async function renovar(){const r=await fetch(B+"/renew",{method:"POST"}); if(r.ok) pintar(await r.json());}
 async function cargar(){
   const r=await fetch(B,{cache:"no-store"}); if(!r.ok){$("estado").textContent="No encontramos este cobro.";return;}
