@@ -22,6 +22,7 @@ import secrets as aleatorio
 import time
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from yaquedo import admin, cargos, datos, pey, secretos, sincronizar, token_shopify
@@ -179,12 +180,63 @@ def tienda(event: dict, ruta: str, ahora: int) -> dict:
     webhook = f"{_api(event)}/webhooks/pey/{shop}"
     if con_llave:   # con pey conectado, el cobro rápido va arriba de la configuración
         aviso += COBRO_RAPIDO.format(accion=html_lib.escape(valor), resultado=cobro)
+        aviso += lista_de_cobros(datos.cargos_de_tienda(shop), valor)
     cuerpo = ALTA.format(
         tienda=html_lib.escape(shop), webhook=html_lib.escape(webhook), aviso=aviso,
         estado_llave="Conectada" if con_llave else "Falta", clase_llave="bien" if con_llave else "mal",
         accion=html_lib.escape(valor),
     )
     return html(200, _pagina("Ya Quedó en tu tienda", cuerpo))
+
+
+CENTRO = timezone(timedelta(hours=-6))   # hora del centro de México, sin horario de verano desde 2022
+EN_LISTA = 20
+
+
+def _estado_en_lista(c: dict) -> tuple[str, str]:
+    """(texto, clase). Primero lo que la tienda tiene que atender."""
+    dobles = len(c.get("pagosDuplicados") or ())
+    if dobles:
+        return (f"Pagado {dobles + 1} veces: devuelve {dobles}", "rev")
+    if c.get("pagosPedidoCancelado"):
+        return ("Pagado después de cancelar: devuélvelo", "rev")
+    if c.get("pagosMontoDistinto"):
+        return ("Monto distinto: revísalo", "rev")
+    if c["status"] == "PAGADO":
+        return ("Pagado", "ok")
+    if c["status"] == "CANCELADO":
+        return ("Cancelado", "gris")
+    return ("Esperando el pago", "esp")
+
+
+def _como_pago(c: dict) -> str:
+    """Solo lo que sabemos: el id del pago coincide con un cobro que mandamos al celular, o no."""
+    if c["status"] != "PAGADO":
+        return ""
+    via = "cobro al celular" if c.get("transactionId") in (c.get("pushIds") or ()) else "QR"
+    return f"{via}, confirmado dos veces" if c.get("verificadoEnPey") else via
+
+
+def lista_de_cobros(cargos: list[dict], sesion_firmada: str) -> str:
+    """Los cobros de esta tienda, del más nuevo al más viejo. Sin datos del cliente."""
+    if not cargos:
+        return LISTA_VACIA
+    e = html_lib.escape
+    estados = [(c, *_estado_en_lista(c)) for c in sorted(cargos, key=lambda c: int(c.get("creado", 0)), reverse=True)]
+    pagados = [c for c in cargos if c["status"] == "PAGADO"]
+    total = sum((Decimal(str(c.get("amount", 0))) for c in pagados), Decimal("0.00"))
+    filas = "".join(
+        f'<tr><td><b>#{e(str(c.get("numeroPedido", "")))}</b><small>'
+        f'{datetime.fromtimestamp(int(c.get("creado", 0)), tz=CENTRO).strftime("%d/%m %H:%M")}</small></td>'
+        f'<td>${Decimal(str(c.get("amount", 0))):,.2f}</td>'
+        f'<td><span class="est est--{clase}">{e(texto)}</span><small>{e(_como_pago(c))}</small></td></tr>'
+        for c, texto, clase in estados[:EN_LISTA])
+    return LISTA.format(
+        total=f"{total:,.2f}", pagados=len(pagados),
+        espera=sum(1 for _, _, clase in estados if clase == "esp"),
+        revisar=sum(1 for _, _, clase in estados if clase == "rev"),
+        filas=filas, accion=e(sesion_firmada),
+        nota=f"Se muestran los {EN_LISTA} más recientes de {len(estados)}. " if len(estados) > EN_LISTA else "")
 
 
 MONTO = re.compile(r"^\d{1,5}(\.\d{1,2})?$")
@@ -259,6 +311,14 @@ ol{{padding-left:1.2rem}}ol li{{margin:.45rem 0}}
 .b2{{background:#fff;color:var(--v);border:1px solid var(--v)}}
 hr{{display:none}}
 footer{{color:var(--g);font-size:14px;margin-top:24px}}footer a{{color:var(--g)}}
+.nums{{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px}}
+.nums div{{background:var(--f);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--g)}}
+.nums b{{display:block;color:var(--t);font-size:20px;letter-spacing:-.01em}}
+table{{width:100%;border-collapse:collapse;font-size:15px}}td,th{{text-align:left;padding:10px 6px;border-top:1px solid var(--l);vertical-align:top}}
+th{{border:0;color:var(--g);font-size:13px;font-weight:600}}td small{{display:block;color:var(--g);font-size:13px}}
+.est{{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;background:var(--f)}}
+.est--ok{{background:var(--v2);color:var(--v)}}.est--esp{{background:#FFF4D6;color:#6B4A00}}.est--rev{{background:#FBE4DF;color:#a1301b}}
+@media (max-width:560px){{.nums{{grid-template-columns:repeat(2,1fr)}}}}
 @media (max-width:560px){{.fila{{grid-template-columns:1fr}}}}
 </style></head><body>
 <header class="top"><div><i>✓</i>Ya Quedó · cobros CoDi para Shopify</div></header>
@@ -279,6 +339,17 @@ un link de pago con CoDi para mandárselo a tu cliente. Sin carrito y sin pedirl
 <label>Monto en pesos<input name="monto" inputmode="decimal" required placeholder="350.00"></label></div>
 <button>Crear link de pago</button></form>
 {resultado}</section>
+"""
+
+LISTA_VACIA = """<section class="card"><h2>Tus cobros</h2>
+<p class="sub">Todavía no hay cobros. Aquí verás cada pedido con CoDi: pagado, esperando o por revisar.</p></section>
+"""
+
+LISTA = """<section class="card"><h2>Tus cobros</h2>
+<div class="nums"><div><b>${total}</b>cobrado, MXN</div><div><b>{pagados}</b>pagados</div>
+<div><b>{espera}</b>en espera</div><div><b>{revisar}</b>por revisar</div></div>
+<table><thead><tr><th>Pedido</th><th>Monto</th><th>Estado</th></tr></thead><tbody>{filas}</tbody></table>
+<p class="sub">{nota}<a href="{accion}">Actualizar</a></p></section>
 """
 
 ALTA = """<div class="chips"><span class="chip">Tienda: <b>{tienda}</b></span>
