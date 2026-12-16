@@ -6,7 +6,7 @@
 <title>Ya Quedó: cobra tus pedidos de Shopify con CoDi</title>
 <meta name="description" content="Tu cliente paga con CoDi desde la app de su banco y el pedido de Shopify se marca como pagado solo. Hecho con la API de pey para el Hackatón México 2026.">
 <meta property="og:title" content="Ya Quedó: pagan con CoDi y el pedido se marca solo">
-<meta property="og:description" content="App de Shopify para cobrar con CoDi por la API de pey. Probada con un pago real el 14 de diciembre de 2026.">
+<meta property="og:description" content="App de Shopify para cobrar con CoDi por la API de pey. Probada con pagos reales en dos tiendas.">
 <meta property="og:image" content="1-gracias-qr.png">
 <meta name="theme-color" content="#0B6B43">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B6B43'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -200,6 +200,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
       Ya Quedó
     </a>
     <nav>
+      <a href="#video">Video</a>
+      <a href="#tiendas">Las 2 tiendas</a>
       <a href="#pruebalo">Pruébalo</a>
       <a href="#prueba-real">Pago real</a>
       <a href="#como-funciona">Cómo funciona</a>
@@ -216,11 +218,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
     <h1>Pagan con CoDi.<br><em>El pedido se marca solo.</em></h1>
     <p class="lead">Ya Quedó es una app de Shopify. Tu cliente paga desde la app de su banco y el pedido queda <b>Pagado</b> en tu admin. Nadie revisa el banco ni pide comprobantes. El cobro lo genera la API de pey y el dinero va directo a la cuenta de la tienda.</p>
     <div class="ctas">
-      <a class="btn p" href="#pruebalo">Pruébalo aquí, sin cuenta</a>
+      <a class="btn p" href="#video">Ver el video (1:33)</a>
+      <a class="btn s" href="#pruebalo">Pruébalo aquí, sin cuenta</a>
       <a class="btn s" href="https://github.com/yaquedo-mx/yaquedo#para-revisores">Guía para revisores</a>
     </div>
     <div class="facts">
-      <span><i class="dot"></i><b>Pago real</b>&nbsp;el 14-dic-2026</span>
+      <span><i class="dot"></i><b>4 pagos reales</b>&nbsp;en 2 tiendas</span>
       <span><i class="dot"></i>Avisa si pagan dos veces</span>
       <span><i class="dot"></i>QR vencido sin perder el pedido</span>
     </div>
@@ -234,10 +237,21 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
   </div>
 </div>
 
+<section id="video">
+  <div class="wrap">
+    <p class="kicker">Míralo funcionar</p>
+    <h2>Una compra de verdad, con dinero de verdad.</h2>
+    <p class="sub">Ana compra unos bolillos de $0.01 en la panadería y paga con CoDi. La página cambia sola y el pedido #1005 queda Pagado en Shopify.</p>
+    <div style="position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#10201A"><iframe src="https://www.youtube-nocookie.com/embed/7TcSTVVzsZs" title="Video de Ya Quedó: compra real con CoDi en Shopify" referrerpolicy="strict-origin-when-cross-origin" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>
+    <p class="src">¿No carga? <a href="https://youtu.be/7TcSTVVzsZs">Ábrelo en YouTube</a>. Las pantallas del banco son del pedido #1002, del mismo día.</p>
+  </div>
+</section>
+
 <section id="problema">
   <div class="wrap">
     <p class="kicker">El problema</p>
-    <h2>Pagar por transferencia en una tienda en línea es lento para los dos lados.</h2>
+    <h2>“Ya te transferí. Te mando la captura.”</h2>
+    <p class="sub">Si vendes en línea en México, conoces esta frase. Y te toca decidir: ¿le crees, o dejas todo y abres el banco? La otra opción es la tarjeta: de un pedido de $100, con Shopify Payments en el plan Basic, pagas $6.50 de comisión (<a href="https://www.shopify.com/mx/precios">3.5% + $3.00 MXN</a>).</p>
     <p class="sub">En Shopify, un pedido con pago manual queda pendiente hasta que la tienda revisa que llegó el dinero y lo marca a mano. Con Ya Quedó, esa revisión ya no la hace nadie.</p>
     <div class="vs">
       <div class="col">
@@ -253,9 +267,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
       <div class="col after-col">
         <h3>Con Ya Quedó</h3>
         <ol>
-          <li><span>El cliente compra y ve un QR en la página de "Gracias".</span></li>
-          <li><span>Lo escanea con CoDi en la app de su banco y confirma.</span></li>
-          <li><span>pey avisa del pago y Ya Quedó lo comprueba.</span></li>
+          <li><span>El cliente compra y escribe su celular en la página de "Gracias".</span></li>
+          <li><span>El cobro le llega a la app de su banco y lo acepta. O escanea el QR.</span></li>
+          <li><span>pey avisa del pago y Ya Quedó se lo vuelve a preguntar a pey.</span></li>
           <li><span>El pedido queda <b>Pagado</b> y la página dice "Ya quedó".</span></li>
           <li><span>Si paga dos veces, el pedido se etiqueta para devolverlo.</span></li>
         </ol>
@@ -305,6 +319,19 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
   <p class="redact">Tapamos o recortamos los datos del cliente, la cuenta de origen, el beneficiario, el número de autorización y parte de la clave de rastreo. La cuenta de destino, en las dos tiendas, es la cuenta de prueba que publica pey.</p>
 </div>
 
+<section id="tiendas">
+  <div class="wrap">
+    <p class="kicker">Las dos tiendas</p>
+    <h2>La misma app, en dos negocios distintos.</h2>
+    <p class="sub">Cada una la instaló con OAuth de Shopify y conectó su propia llave de pey. Todo cuesta $0.01 MXN y el pago es real.</p>
+    <div class="tech">
+      <div class="card"><h3>La Esquina, cafetería</h3><p>Aquí hicimos los primeros pagos, con QR, el 14 de diciembre.</p><p style="margin-top:16px"><a class="btn p" href="https://yaquedo-demo.myshopify.com/" target="_blank" rel="noopener">Abrir La Esquina</a></p></div>
+      <div class="card"><h3>Horno de Barrio, panadería</h3><p>Aquí el cobro llegó directo al celular, el 15 de diciembre. Es la tienda del video.</p><p style="margin-top:16px"><a class="btn p" href="https://yaquedo-prueba-instalar.myshopify.com/" target="_blank" rel="noopener">Abrir Horno de Barrio</a></p></div>
+    </div>
+    <p class="src">Shopify les pone contraseña a las tiendas de desarrollo. Las dos contraseñas van en la entrega del hackatón.</p>
+  </div>
+</section>
+
 <section id="pruebalo">
   <div class="wrap">
     <p class="kicker">Pruébalo</p>
@@ -337,7 +364,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
         </div>
       </div>
     </div>
-    <div class="realdemo"><div><b>¿Quieres pagar de verdad?</b> Las dos tiendas de demo, una cafetería y una panadería, cobran $0.01 MXN con CoDi real. Shopify les pone contraseña a las tiendas de prueba: va en el formulario de la entrega del hackatón. Los pasos están en la <a href="https://github.com/yaquedo-mx/yaquedo#para-revisores">guía para revisores</a>.</div><div style="display:flex;flex-direction:column;flex:none;gap:10px"><a class="btn p" href="https://yaquedo-demo.myshopify.com/" target="_blank" rel="noopener">Abrir La Esquina</a><a class="btn s" href="https://yaquedo-prueba-instalar.myshopify.com/" target="_blank" rel="noopener">Abrir Horno de Barrio</a></div></div>
+    <div class="realdemo"><div><b>¿Quieres pagar de verdad?</b> Las dos tiendas de demo, una cafetería y una panadería, cobran $0.01 MXN con CoDi real. La contraseña de cada una va en el formulario de la entrega del hackatón. Los pasos están en la <a href="https://github.com/yaquedo-mx/yaquedo#para-revisores">guía para revisores</a>.</div><div style="display:flex;flex-direction:column;flex:none;gap:10px"><a class="btn p" href="https://yaquedo-demo.myshopify.com/" target="_blank" rel="noopener">Abrir La Esquina</a><a class="btn s" href="https://yaquedo-prueba-instalar.myshopify.com/" target="_blank" rel="noopener">Abrir Horno de Barrio</a></div></div>
   </div>
 </section>
 
@@ -349,8 +376,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
     <div class="flow">
       <div class="node"><div class="n">1</div><span class="who">Shopify</span><h3>Se crea el pedido</h3><p>Shopify avisa a Ya Quedó con un webhook firmado (HMAC).</p></div>
       <div class="node"><div class="n">2</div><span class="who">pey</span><h3>Se genera el cobro</h3><p>Ya Quedó pide a pey un cobro CoDi por QR, o por aviso al celular si el cliente da su número.</p></div>
-      <div class="node"><div class="n">3</div><span class="who">Cliente</span><h3>Paga en su banco</h3><p>Escanea el QR en "Gracias" con CoDi y confirma. El dinero va directo a la cuenta de la tienda.</p></div>
-      <div class="node"><div class="n">4</div><span class="who">pey</span><h3>Llega el aviso</h3><p>Ya Quedó verifica la firma, descarta avisos repetidos y relaciona el pago con su pedido por ids.</p></div>
+      <div class="node"><div class="n">3</div><span class="who">Cliente</span><h3>Paga en su banco</h3><p>Acepta el cobro que le llegó al celular, o escanea el QR, y confirma. El dinero va directo a la cuenta de la tienda.</p></div>
+      <div class="node"><div class="n">4</div><span class="who">pey</span><h3>Llega el aviso</h3><p>Ya Quedó verifica la firma, le vuelve a preguntar a pey por ese pago y su monto, y lo relaciona con su pedido por ids.</p></div>
       <div class="node"><div class="n">5</div><span class="who">Shopify</span><h3>Ya quedó</h3><p>El pedido se marca como pagado, con etiqueta y clave de rastreo, y la página del cliente cambia sola.</p></div>
     </div>
   </div>
@@ -379,16 +406,16 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
     <div class="tech">
       <div class="card"><h3>Conciliación por ids, nunca por texto</h3><p>Cada cobro lleva el pedido en <span class="mono">externalMetadata</span>. El concepto que llega del banco no se usa para decidir nada.</p></div>
       <div class="card"><h3>Cada aviso cuenta una vez</h3><p>Los webhooks de pey se verifican con su firma y se guardan por <span class="mono">webhook-id</span>. Si pey reintenta, el pedido no se toca dos veces.</p></div>
-      <div class="card"><h3>Un barrido para lo que nadie avisa</h3><p>Un cobro que vence no manda evento. Cada 5 minutos un barrido lo marca como vencido y reintenta lo que Shopify no aceptó.</p></div>
+      <div class="card"><h3>Un barrido para lo que nadie avisa</h3><p>Si el aviso de un pago se pierde, cada 5 minutos un barrido lo busca en pey y lo rescata. También marca los cobros vencidos y reintenta lo que Shopify no aceptó.</p></div>
       <div class="card"><h3>El QR sale en "Gracias"</h3><p>En esa página el pedido todavía no existe. La extensión busca el cobro por el id del pedido y su número de confirmación.</p></div>
     </div>
     <div class="honest">
       <h3>Qué no hace (todavía)</h3>
       <ul>
-        <li>Es una app para una sola tienda; el README explica cómo sería para varias.</li>
-        <li>El token de admin de Shopify se carga a mano.</li>
-        <li>El barrido marca un cobro como vencido por la hora, sin preguntarle a pey.</li>
-        <li>En la demo, el dinero va a la cuenta de prueba que publica pey, no a una tienda real.</li>
+        <li>No está en la tienda de apps de Shopify: se instala con un enlace.</li>
+        <li>También crea cobros para mandar por WhatsApp, sin carrito. Eso lo cubren las pruebas automáticas; todavía no lo pagamos con dinero real.</li>
+        <li>El aviso de pago doble tampoco lo hemos provocado con dinero real: lo cubren las pruebas automáticas.</li>
+        <li>En la demo, el dinero de las dos tiendas va a la cuenta de prueba que publica pey, no a una tienda real.</li>
       </ul>
     </div>
   </div>
@@ -396,7 +423,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
 
 <div class="wrap final">
   <h2>Ya pagaron. <span style="color:var(--green)">Ya quedó.</span></h2>
-  <p class="sub" style="margin:0 auto">El código, la guía para probarlo en 3 minutos y el pago real, en un solo lugar.</p>
+  <p class="sub" style="margin:0 auto">La próxima vez que alguien te diga "ya te transferí", tú ya lo vas a saber.</p>
   <div class="ctas">
     <a class="btn p" href="https://github.com/yaquedo-mx/yaquedo">Ver el código</a>
     <a class="btn s" href="#pruebalo">Volver a probar</a>
