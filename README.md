@@ -78,6 +78,14 @@ Así quedó el pedido en el admin de la panadería, sin que nadie lo tocara:
 
 En las capturas tapamos o recortamos los datos del cliente, la cuenta de origen, el beneficiario, el número de autorización y parte de la clave de rastreo. La cuenta de destino, en las dos tiendas, es la cuenta de prueba que publica pey.
 
+#### Y el cobro por WhatsApp, sin carrito
+
+El 15 de diciembre, a las 23:54, la panadería creó un cobro rápido de $0.01 MXN desde la página de la app (pedido #1006) y lo pagamos con CoDi desde el link. Le preguntamos a pey por la transacción y el pedido quedó **Pagado** 3 segundos después de que el banco registró el pago.
+
+| 1. El link del cobro | 2. La página cambia sola |
+| --- | --- |
+| <img src="docs/11-whatsapp-cobro.png" width="260" alt="Página de pago del pedido 1006"> | <img src="docs/12-whatsapp-pagado.png" width="260" alt="Pedido 1006 pagado"> |
+
 ### Cinco cosas que hace Ya Quedó, y cómo comprobarlas
 
 1. **Adiós a la captura falsa.** Un pedido solo se marca pagado cuando pey lo dice, nunca por un comprobante que mande el cliente. Además del aviso firmado de pey, antes de marcarlo le preguntamos a pey por esa misma transacción (`GET /transaction/{id}`): si no está pagada por el mismo monto, no se marca. El bloque del pedido en el admin dice cómo supimos del pago. Código: `confirmar_en_pey` en [`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py).
