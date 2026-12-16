@@ -19,7 +19,7 @@ Shopify les pone contraseña a las tiendas de desarrollo. La de cada una va en e
 - **Se instala con OAuth de Shopify.** La tienda abre la app, autoriza un solo permiso (`write_orders`) y pega su propia llave de pey. Nadie edita código ni comparte contraseñas.
 - **El cliente paga como le acomode.** Escribe su celular y el cobro le llega a la app de su banco, o escanea el QR.
 - **El pedido se marca pagado solo**, después de verificar la firma del aviso de pey y de preguntarle a pey por esa transacción.
-- **El dinero nunca pasa por nosotros:** va directo del banco del cliente a la cuenta de pey de la tienda.
+- **El dinero nunca pasa por nosotros:** va directo del banco del cliente a la cuenta de la tienda.
 - **Todo corre en AWS con CDK:** API Gateway, Lambdas en Python y DynamoDB.
 
 Proyecto para el Shopify Bounty del Hackatón México. Usa la API de pey para generar cobros CoDi (QR y notificación push) y reacciona a sus webhooks firmados. No es un producto oficial de pey, de Banxico ni de Shopify.
