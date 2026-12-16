@@ -84,6 +84,7 @@ h2{font-size:clamp(30px,4vw,44px);line-height:1.08;letter-spacing:-.03em;margin:
 .src{font-size:13px;color:var(--mute);margin-top:14px}
 
 /* prueba real */
+img{height:auto}
 .proof{background:var(--ink);color:#EAF2ED;border-radius:28px;padding:48px 40px;margin:0 22px}
 @media(max-width:700px){.proof{padding:32px 20px;margin:0 10px;border-radius:20px}}
 .proof h2{color:#fff}
@@ -94,6 +95,9 @@ h2{font-size:clamp(30px,4vw,44px);line-height:1.08;letter-spacing:-.03em;margin:
 .ledger b{display:block;color:#fff;font-size:17px}
 .steps4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:start}
 @media(max-width:900px){.steps4{grid-template-columns:repeat(2,1fr)}}
+.steps4.tres{grid-template-columns:1.4fr 1fr 1fr}
+.steps4.tres img{height:auto;max-width:100%}
+@media(max-width:700px){.steps4.tres{grid-template-columns:1fr}}
 .steps4 figure{margin:0;background:#fff;border-radius:14px;padding:10px;color:var(--ink)}
 .steps4 img{border-radius:8px;margin:0 auto;max-height:440px;width:auto}
 .steps4 figcaption{font-size:14px;font-weight:700;padding:10px 4px 2px}
@@ -290,7 +294,14 @@ footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
       </ul>
     </div>
   </div>
-  <p class="redact">Tapamos el correo del cliente, la cuenta de origen, el número de autorización y parte de la clave de rastreo. La cuenta de destino es la cuenta de prueba que publica pey.</p>
+  <h3 style="color:#fff;margin:40px 0 8px;font-size:24px;letter-spacing:-.02em">Y directo al celular, sin escanear nada</h3>
+  <p class="sub">El 15 de diciembre instalamos la app en otra tienda, una panadería. El cliente escribió su celular y el cobro le llegó a la app de su banco. Del pago en el banco al pedido #1002 pagado pasaron 4 segundos.</p>
+  <div class="steps4 tres">
+    <figure><img src="7-panaderia-celular.png" width="800" height="745" alt="Página de Gracias con el botón Mandar el cobro a mi celular"><figcaption>1. Escribe su celular<span>Usamos el número solo para ese cobro</span></figcaption></figure>
+    <figure><img src="8-celular-confirmar.png" width="560" height="862" alt="Cobro del pedido 1002 en la app del banco"><figcaption>2. Le llega a su banco<span>Con el monto y el pedido ya puestos</span></figcaption></figure>
+    <figure><img src="9-celular-exitosa.png" width="560" height="920" alt="Operación exitosa en la app del banco"><figcaption>3. Pago hecho<span>El pedido se marca pagado solo</span></figcaption></figure>
+  </div>
+  <p class="redact">Tapamos el correo del cliente, la cuenta de origen, el número de autorización y parte de la clave de rastreo. La cuenta de destino, en las dos tiendas, es la cuenta de prueba que publica pey.</p>
 </div>
 
 <section id="pruebalo">
