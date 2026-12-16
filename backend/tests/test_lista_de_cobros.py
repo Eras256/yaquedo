@@ -40,5 +40,10 @@ def test_la_lista_solo_trae_los_cobros_de_esa_tienda(monkeypatch):
     assert vistos == ["panaderia"] and "#9<" in r["body"]
 
 
-def test_en_el_celular_el_cobro_va_antes_que_el_qr():
-    assert '(pointer:coarse)").matches) $("qr").before($("push"))' in pay_api.PAGINA
+def test_el_cobro_al_celular_va_antes_que_el_qr():
+    assert 0 < pay_api.PAGINA.index('id="push"') < pay_api.PAGINA.index('id="qr"')
+
+
+def test_las_paginas_del_cliente_no_dejan_marcas_sin_reemplazar():
+    for pagina in (pay_api.PAGINA, pay_api.PRIVACIDAD, pay_api.PREPARANDO):
+        assert "__ESTILO__" not in pagina and "__ENCABEZADO__" not in pagina

@@ -207,10 +207,24 @@ def handler(event, context):
     return respuesta(404, {"error": "ruta desconocida"})
 
 
+ESTILO = """<style>
+:root{--v:#0B6B43;--v2:#E7F2EC;--t:#1D1A16;--g:#6B5E50;--l:#E6DCCB;--f:#F6F1E8}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--f);color:var(--t);line-height:1.5}
+.top{background:var(--t);color:#fff;padding:12px 20px}
+.top div{max-width:28rem;margin:0 auto;display:flex;align-items:center;gap:10px;font-weight:800}
+.top i{width:28px;height:28px;border-radius:8px;background:var(--v);display:grid;place-items:center;font-style:normal;font-size:15px}
+main{max-width:30rem;margin:0 auto;padding:20px 16px 40px}
+.card{background:#fff;border:1px solid var(--l);border-radius:20px;padding:24px 22px;box-shadow:0 14px 34px -26px rgba(29,26,22,.5)}
+h1{font-size:1.35rem;letter-spacing:-.01em;line-height:1.2;margin:0 0 .5em}h2{font-size:1.05rem;margin:0 0 .25em}
+p{margin:0 0 .8em}a{color:var(--v)}.sub,footer{color:var(--g)}footer{font-size:.85rem;text-align:center;margin-top:18px}
+</style>"""
+
+ENCABEZADO = '<header class="top"><div><i aria-hidden="true">✓</i>Ya Quedó</div></header>'
+
 PRIVACIDAD = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Aviso de privacidad · Ya Quedó</title>
-<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5}</style>
-</head><body><h1>Aviso de privacidad</h1>
+__ESTILO__</head><body>__ENCABEZADO__<main><div class="card"><h1>Aviso de privacidad</h1>
 <p><strong>Ya Quedó</strong> procesa cobros CoDi para la tienda donde hiciste tu pedido.</p>
 <p><strong>Qué datos usamos:</strong> el número y el monto de tu pedido, y, si pides el cobro a tu celular,
 tu número de 10 dígitos.</p>
@@ -218,36 +232,50 @@ tu número de 10 dígitos.</p>
 <p><strong>Cuánto tiempo:</strong> tu número de celular se envía a pey para mandar el cobro a la app de tu
 banco y no lo guardamos. El registro del cobro (pedido, monto, estado) se conserva mientras la tienda use la app.</p>
 <p>Para ejercer tus derechos ARCO, escribe a la tienda donde compraste.</p>
-</body></html>"""
+</div></main></body></html>""".replace("__ESTILO__", ESTILO).replace("__ENCABEZADO__", ENCABEZADO)
 
 PREPARANDO = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="2">
 <title>Preparando tu cobro</title>
-<style>body{font-family:system-ui,sans-serif;max-width:26rem;margin:3rem auto;padding:0 1rem;text-align:center}</style>
-</head><body><h1>Preparando tu cobro…</h1><p>Esta página se actualiza sola en unos segundos.</p>
-<p><small>Si después de un minuto no aparece, revisa el correo de confirmación de tu pedido.</small></p>
-</body></html>"""
+__ESTILO__</head><body>__ENCABEZADO__<main><div class="card"><h1>Preparando tu cobro…</h1>
+<p>Esta página se actualiza sola en unos segundos.</p>
+<p class="sub">Si después de un minuto no aparece, revisa el correo de confirmación de tu pedido.</p>
+</div></main></body></html>""".replace("__ESTILO__", ESTILO).replace("__ENCABEZADO__", ENCABEZADO)
 
 PAGINA = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Paga desde la app de tu banco</title>
-<style>
-body{font-family:system-ui,sans-serif;max-width:26rem;margin:0 auto;padding:1.5rem 1rem;color:#1a1a1a;text-align:center}
-h1{font-size:1.3rem}.monto{font-size:2rem;font-weight:700;margin:.25rem 0}
-img{width:16rem;height:16rem;image-rendering:pixelated}
-.estado{padding:.75rem;border-radius:.5rem;background:#f2f2f2;margin:1rem 0}
-.pagado{background:#e3f6e8;color:#0d5b25;font-size:1.3rem;font-weight:700}
-input{font-size:1.1rem;padding:.6rem;width:11rem}button{font-size:1rem;padding:.65rem 1rem;margin:.25rem;cursor:pointer}
-small{color:#666}.aviso{background:#fff4d6;color:#6b4a00;padding:.8rem;border-radius:8px;margin:1rem 0}
-</style></head><body>
-<h1>Paga desde la app de tu banco (CoDi)</h1>
-<div id="pedido"></div><div class="monto" id="monto"></div>
-<div id="qr"></div>
-<div class="estado" id="estado">Cargando…</div>
+__ESTILO__<style>
+.cobro{border-bottom:1px solid var(--l);padding-bottom:16px;margin-bottom:18px}
+.cobro h1{font-size:1rem;font-weight:600;color:var(--g);margin:0}
+.monto{font-size:2.5rem;font-weight:800;letter-spacing:-.03em;line-height:1.15}.monto:empty{display:none}
+label{font-weight:700;font-size:1.05rem}
+input{display:block;width:100%;font-size:1.25rem;letter-spacing:.04em;padding:.75rem .9rem;margin:.6rem 0;border:1px solid #B9AB96;border-radius:12px;color:var(--t)}
+input:focus{outline:3px solid var(--v2);border-color:var(--v)}
+button{width:100%;font:inherit;font-weight:700;padding:.9rem 1rem;background:var(--v);color:#fff;border:0;border-radius:999px;cursor:pointer}
+button:hover{background:#08573A}button:focus-visible{outline:3px solid var(--t);outline-offset:2px}button:disabled{opacity:.6;cursor:wait}
+#push .sub{font-size:.85rem;margin:.7rem 0 0}
+#zonaQr{border-top:1px solid var(--l);margin-top:20px;padding-top:18px;text-align:center}
+#zonaQr img{display:block;width:min(15rem,100%);aspect-ratio:1;margin:12px auto;padding:10px;border:1px solid var(--l);border-radius:16px;image-rendering:pixelated}
+.estado{border-radius:12px;background:var(--f);padding:.8rem 1rem;margin:0}.estado:empty{display:none}
+.estado.enviado{background:var(--v2);font-weight:600}
+.pagado{background:var(--v2);color:var(--v);font-size:1.5rem;font-weight:800;text-align:center;padding:1.6rem 1rem}
+.pagado::before{content:"✓";display:grid;place-items:center;width:64px;height:64px;margin:0 auto 12px;border-radius:50%;background:var(--v);color:#fff;font-size:34px}
+.aviso{background:#FFF4D6;color:#6B4A00;padding:.8rem 1rem;border-radius:12px;margin:14px 0 0}
+.error{color:#A1301B;font-weight:600;margin:.7rem 0 0}#renovar{margin-top:14px}
+</style></head><body>__ENCABEZADO__<main><div class="card">
+<div class="cobro"><h1>Paga desde la app de tu banco (CoDi)</h1>
+<div class="monto" id="monto"></div><div class="sub" id="pedido"></div></div>
+<div class="estado" id="estado" role="status">Cargando…</div>
 <div class="aviso" id="dobles" hidden></div>
-<form id="push" hidden><p>Escribe tu celular y el cobro te llega a la app de tu banco:</p>
-<input id="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" autocomplete="tel-national">
-<button>Enviar cobro</button><p><small>Uso tu número solo para este cobro. <a href="../privacidad">Aviso de privacidad</a></small></p></form>
+<form id="push" hidden><label for="tel">Escribe tu celular y el cobro te llega a la app de tu banco</label>
+<input id="tel" type="tel" inputmode="numeric" maxlength="14" placeholder="10 dígitos" autocomplete="tel-national" required>
+<button id="enviar">Mandar el cobro a mi celular</button>
+<p class="error" id="error" role="alert" hidden></p>
+<p class="sub">Usamos tu número solo para este cobro y no lo guardamos. <a href="../privacidad">Aviso de privacidad</a></p></form>
+<section id="zonaQr" hidden><h2 id="tituloQr">O escanea el QR desde otro dispositivo</h2>
+<div id="qr"></div><p class="sub" id="reloj"></p></section>
 <button id="renovar" hidden>Generar un QR nuevo</button>
+</div><footer>El dinero va directo de tu banco a la cuenta de la tienda. Ya Quedó nunca lo recibe.</footer></main>
 <script>
 const T="__TOKEN__",B="../charges/"+encodeURIComponent(T);
 const $=id=>document.getElementById(id);
@@ -255,35 +283,45 @@ let c0=null,vence=0,autos=0,pushHecho=false;
 function reloj(){
   if(!c0||c0.estado!=="PENDIENTE") return;
   const s=Math.max(0,Math.round((vence-Date.now())/1000));
-  $("estado").textContent=(pushHecho?"Acepta el cobro en la app de tu banco. No escanees también el QR. ":"Escanea con la app de tu banco. ")+
-    "Este código vence en "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+".";
+  $("reloj").textContent="Este código vence en "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+". La página se actualiza sola.";
 }
 setInterval(reloj,1000);
-// En un celular no puedes escanear tu propia pantalla: primero el cobro a la app del banco y luego el QR.
-if(matchMedia("(pointer:coarse)").matches) $("qr").before($("push"));
+function decir(texto,clase){const e=$("estado"); e.className="estado "+(clase||""); if(e.textContent!==texto) e.textContent=texto;}
+function fallo(texto){$("error").textContent=texto?texto[0].toUpperCase()+texto.slice(1):""; $("error").hidden=!texto;}
 async function renovar(){const r=await fetch(B+"/renew",{method:"POST"}); if(r.ok) pintar(await r.json());}
 async function cargar(){
-  const r=await fetch(B,{cache:"no-store"}); if(!r.ok){$("estado").textContent="No encontramos este cobro.";return;}
-  const c=await r.json(); pintar(c); if(c.estado!=="PAGADO") setTimeout(cargar,3000);
+  try{
+    const r=await fetch(B,{cache:"no-store"}); if(!r.ok){decir("No encontramos este cobro.");return;}
+    const c=await r.json(); pintar(c); if(c.estado==="PAGADO") return;
+  }catch(e){if(!c0) decir("Sin conexión. Seguimos intentando…");}
+  setTimeout(cargar,3000);
 }
 function pintar(c){
   $("pedido").textContent=c.pedido?("Pedido "+c.pedido):""; $("monto").textContent="$"+c.monto+" MXN";
   const pagado=c.estado==="PAGADO", pend=c.estado==="PENDIENTE"; c0=c; vence=Date.now()+c.expiraEn*1000;
   $("dobles").hidden=!c.pagosDobles;
   $("dobles").textContent=c.pagosDobles?"Recibimos "+(c.pagosDobles+1)+" pagos por este pedido. No pagues otra vez: la tienda ya lo sabe y te devolverá lo que pagaste de más.":"";
-  $("qr").innerHTML=pend&&c.qrSvg?'<img alt="Código QR de CoDi" src="'+c.qrSvg+'">':"";
   const vencido=c.estado==="VENCIDO";
   if(vencido&&autos<3&&c.renovacionesRestantes>0){autos++; renovar(); return;}
+  const qr=pend&&c.qrSvg?c.qrSvg:"", img=$("qr").firstChild;
+  if(!qr) $("qr").textContent=""; else if(!img||img.src!==qr){const i=new Image(); i.alt="Código QR de CoDi"; i.src=qr; $("qr").replaceChildren(i);}
+  $("zonaQr").hidden=!qr; $("tituloQr").textContent=pushHecho?"¿No te llegó? Escanea el QR":"O escanea el QR desde otro dispositivo";
   $("push").hidden=!pend||pushHecho; $("renovar").hidden=!vencido||!c.renovacionesRestantes;
-  const e=$("estado"); e.className="estado"+(pagado?" pagado":"");
-  e.textContent=pagado?"¡Pagado! Ya quedó.":pend?"":
+  decir(pagado?"¡Pagado! Ya quedó.":pend?(pushHecho?"Te mandamos el cobro. Acéptalo en la app de tu banco y no escanees también el QR.":""):
     vencido?(c.renovacionesRestantes?"El QR venció. Genera uno nuevo.":"Este cobro ya no puede generar más códigos. Escríbele a la tienda."):
-    c.estado==="CANCELADO"?"Este pedido se canceló. No pagues: si ya pagaste, la tienda te devolverá tu dinero.":"Revisando tu pago…";
+    c.estado==="CANCELADO"?"Este pedido se canceló. No pagues: si ya pagaste, la tienda te devolverá tu dinero.":"Revisando tu pago…",
+    pagado?"pagado":pend?"enviado":"");
   if(pend) reloj();
 }
 $("push").onsubmit=async ev=>{ev.preventDefault();
-  const r=await fetch(B+"/push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telefono:$("tel").value})});
-  const j=await r.json(); if(r.ok){pushHecho=true; $("push").hidden=true; reloj();} else $("estado").textContent=j.error;};
+  const telefono=$("tel").value.replace(/[^0-9]/g,""); fallo("");
+  if(telefono.length!==10){fallo("El celular debe tener 10 dígitos."); $("tel").focus(); return;}
+  $("enviar").disabled=true;
+  try{
+    const r=await fetch(B+"/push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telefono})});
+    const j=await r.json(); if(r.ok){pushHecho=true; pintar(c0);} else fallo(j.error);
+  }catch(e){fallo("No pudimos enviar el cobro. Revisa tu conexión e intenta otra vez.");}
+  $("enviar").disabled=false;};
 $("renovar").onclick=renovar;
 cargar();
-</script></body></html>"""
+</script></body></html>""".replace("__ESTILO__", ESTILO).replace("__ENCABEZADO__", ENCABEZADO)
