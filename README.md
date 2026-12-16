@@ -4,7 +4,23 @@
 
 Tu tienda de Shopify cobra con la app del banco de tu cliente (CoDi), sin comisión de tarjeta, y el pedido se marca como pagado solo. Nunca con una captura de pantalla.
 
-**¿Eres revisor del Hackatón México?** Empieza en [Para revisores](#para-revisores): cómo probarlo en 3 minutos, el pago real que ya hicimos y dónde está cada requisito en el código.
+| Míralo | Enlace |
+| --- | --- |
+| **Página del proyecto**, con un demo que no pide cuenta | [yaquedo-mx.github.io/yaquedo](https://yaquedo-mx.github.io/yaquedo/) |
+| **Tienda 1: La Esquina**, cafetería | [yaquedo-demo.myshopify.com](https://yaquedo-demo.myshopify.com) |
+| **Tienda 2: Horno de Barrio**, panadería | [yaquedo-prueba-instalar.myshopify.com](https://yaquedo-prueba-instalar.myshopify.com) |
+
+Shopify les pone contraseña a las tiendas de desarrollo. La de cada una va en el formulario de la entrega.
+
+**¿Eres revisor del Hackatón México?** Empieza en [Para revisores](#para-revisores): cómo probarlo en 3 minutos, los pagos reales que ya hicimos y dónde está cada requisito en el código.
+
+**En corto:**
+
+- **Se instala con OAuth de Shopify.** La tienda abre la app, autoriza un solo permiso (`write_orders`) y pega su propia llave de pey. Nadie edita código ni comparte contraseñas.
+- **El cliente paga como le acomode.** Escribe su celular y el cobro le llega a la app de su banco, o escanea el QR.
+- **El pedido se marca pagado solo**, después de verificar la firma del aviso de pey y de preguntarle a pey por esa transacción.
+- **El dinero nunca pasa por nosotros:** va directo del banco del cliente a la cuenta de pey de la tienda.
+- **Todo corre en AWS con CDK:** API Gateway, Lambdas en Python y DynamoDB.
 
 Proyecto para el Shopify Bounty del Hackatón México. Usa la API de pey para generar cobros CoDi (QR y notificación push) y reacciona a sus webhooks firmados. No es un producto oficial de pey, de Banxico ni de Shopify.
 
@@ -18,12 +34,14 @@ CoDi resuelve las dos: el cliente paga desde la app de su banco, sin tarjeta, y 
 
 ### Pruébalo en 3 minutos
 
-1. Abre la tienda de demo. La URL y la contraseña van en el formulario de la entrega.
-2. Compra "Producto de prueba" ($0.01 MXN) y elige **"Paga desde la app de tu banco (CoDi)"**.
-3. Después de comprar verás el QR. Escanéalo con CoDi en la app de tu banco, o escribe tu celular para que el cobro te llegue ahí.
+1. Abre [La Esquina](https://yaquedo-demo.myshopify.com) u [Horno de Barrio](https://yaquedo-prueba-instalar.myshopify.com). La contraseña va en el formulario de la entrega.
+2. Compra un producto de $0.01 MXN y elige **"Paga desde la app de tu banco (CoDi)"**.
+3. Después de comprar, escribe tu celular y el cobro te llega a la app de tu banco. Si prefieres, escanea el QR que está debajo. Necesitas tener CoDi activado en tu banco.
 4. Paga. Sin recargar, la página cambia a **"¡Pagado! Ya quedó."**
 
 El pago es real ($0.01) y va a la cuenta de prueba que publica pey. Las instrucciones completas están en el formulario de la entrega.
+
+¿No quieres pagar? La [página del proyecto](https://yaquedo-mx.github.io/yaquedo/#pruebalo) tiene un demo simulado que se usa sin cuenta y sin banco.
 
 ### Ya lo probamos con dinero real
 
@@ -52,6 +70,8 @@ El 15 de diciembre instalamos la app con OAuth en la segunda tienda, una panader
 | --- | --- | --- |
 | <img src="docs/7-panaderia-celular.png" width="300" alt="Página de Gracias de la panadería con el QR y el botón Mandar el cobro a mi celular"> | <img src="docs/8-celular-confirmar.png" width="220" alt="Cobro del pedido 1002 en la app del banco"> | <img src="docs/9-celular-exitosa.png" width="220" alt="Operación exitosa en la app del banco"> |
 
+La primera captura es de ese día, antes de poner el celular arriba del QR; hoy el campo del celular aparece primero.
+
 Así quedó el pedido en el admin de la panadería, sin que nadie lo tocara:
 
 <img src="docs/10-admin-celular.png" width="620" alt="Pedido #1002 pagado en el admin de Shopify">
@@ -62,12 +82,13 @@ En las capturas tapamos o recortamos los datos del cliente, la cuenta de origen,
 
 1. **Adiós a la captura falsa.** Un pedido solo se marca pagado cuando pey lo dice, nunca por un comprobante que mande el cliente. Además del aviso firmado de pey, antes de marcarlo le preguntamos a pey por esa misma transacción (`GET /transaction/{id}`): si no está pagada por el mismo monto, no se marca. El bloque del pedido en el admin dice cómo supimos del pago. Código: `confirmar_en_pey` en [`backend/handlers/pey_webhook.py`](backend/handlers/pey_webhook.py).
 2. **Estado en vivo, con números reales.** `GET /estado` (y `/estado.json`) muestra en este momento cuántos pedidos se pagaron con CoDi, cuánto tarda del banco al pedido pagado y del QR al pago, cuántos pagos se confirmaron dos veces, cuántos se rescataron sin aviso y cuántos pagos dobles se detectaron. Sin datos de clientes, tiendas ni pedidos. Código: [`backend/yaquedo/metricas.py`](backend/yaquedo/metricas.py). La URL va en el formulario de la entrega.
-3. **Cualquier tienda, cada una con su cuenta de pey.** Se instala con OAuth y cada tienda conecta su propia llave de pey: el dinero va directo a su cuenta. Hay dos tiendas de demostración de dos negocios distintos, una cafetería y una panadería (ver [Instalación en cada tienda](#instalación-en-cada-tienda)).
+3. **Cualquier tienda, cada una con su llave de pey.** Se instala con OAuth y cada tienda conecta su propia llave: el dinero va directo a la cuenta de esa llave. Hay dos tiendas de demostración, [La Esquina](https://yaquedo-demo.myshopify.com) (cafetería) y [Horno de Barrio](https://yaquedo-prueba-instalar.myshopify.com) (panadería). Cada una tiene su llave, y las dos depositan en la cuenta de prueba que publica pey (ver [Instalación en cada tienda](#instalación-en-cada-tienda)).
 4. **Cobro rápido por WhatsApp, sin carrito.** Para quien vende por WhatsApp o Instagram: en la página de la app, la tienda escribe concepto y monto; creamos el pedido en Shopify (`orderCreate`) y su cobro CoDi, y le damos el link listo para WhatsApp, correo o SMS. Cuando el cliente paga, el pedido se marca solo. Código: `cobro_rapido` en [`backend/handlers/instalar.py`](backend/handlers/instalar.py).
 5. **Cuánto se ahorró la tienda.** Cada pedido pagado dice cuánto habría costado con tarjeta, y el bloque suma el mes. Usamos la tarifa publicada de Shopify Payments para el plan Basic en México, 3.5% + $3.00 MXN por pedido con tarjeta en línea ([shopify.com/mx/precios](https://www.shopify.com/mx/precios), leída el 14-dic-2026; la página no dice si incluye IVA). Del lado de CoDi no hay comisión que restar: pey publica "Cero comisiones" en [pey.mx/codi](https://pey.mx/codi), sus [términos del API](https://pey.mx/legal/terminos-api) (13-oct-2026) dicen que el servicio es gratuito y que, si algún día cobra, avisará con 30 días y nunca será un porcentaje de los cobros. En nuestros pagos reales, la transacción de pey trae `applicationFee` vacío y ninguna comisión en `amountBreakdown`. Lo único que podría cobrar algo es el banco de la tienda por recibir transferencias. También va en el CSV de contabilidad.
 
 ### Lo demás que cubre
 
+- **Lista de cobros:** en la página de la app, la tienda ve cuánto ha cobrado, cuántos pedidos están pagados, en espera o por revisar, y sus 20 cobros más recientes. Sin datos del cliente. Código: `lista_de_cobros` en [`backend/handlers/instalar.py`](backend/handlers/instalar.py).
 - **Pedido cancelado:** si la tienda cancela el pedido (`orders/cancelled`), el cobro se cierra. Un pago que llegue después se etiqueta `codi-pago-pedido-cancelado` para devolverlo.
 - **Plazo de pago:** a las 48 horas sin pago, el pedido se etiqueta `codi-sin-pago`. Cancelarlo y regresar el inventario es opcional y viene apagado (ver [Desplegar](#desplegar)).
 - **Privacidad:** el celular del cobro push no se guarda. Hay aviso de privacidad en `/privacidad`, y se atienden `customers/data_request`, `customers/redact` y `shop/redact`.
@@ -114,7 +135,7 @@ Cada cobro lleva en `metadata.externalMetadata` la tienda, el pedido y el id del
 | `infra/` | AWS CDK en Python: un stack con API Gateway, Lambdas y DynamoDB |
 | `backend/` | Lambdas en Python 3.12 y sus pruebas (`pytest`) |
 | `shopify-app/` | App de Shopify (Shopify CLI) con dos extensiones: `pago-banco` (QR y cobro al celular en "Gracias" y en "Estado del pedido") y `bloque-pedido` (bloque del pedido en el admin) |
-| `docs/` | Capturas de la prueba con dinero real del 14-dic-2026 |
+| `docs/` | Página del proyecto y capturas de los pagos reales del 14 y 15-dic-2026 |
 | `.github/workflows/` | Pruebas del backend y del stack en cada PR |
 
 Rutas de la API, todas en [`infra/yaquedo_stack.py`](infra/yaquedo_stack.py):
@@ -125,7 +146,7 @@ Rutas de la API, todas en [`infra/yaquedo_stack.py`](infra/yaquedo_stack.py):
 | `POST /webhooks/pey/{tienda}` | Avisos de pago de pey (Standard Webhooks) |
 | `GET /charges/...`, `POST /charges/{token}/push` y `/renew` | Lo que usa la extensión de checkout: estado del cobro, cobro al celular, QR nuevo |
 | `GET /pagar/{token}` | Página de pago para abrir fuera de Shopify (el link del cobro rápido) |
-| `GET /app`, `GET /auth/callback`, `/tienda/{sesión}` | Instalación con OAuth, alta de la llave de pey y cobro rápido |
+| `GET /app`, `GET /auth/callback`, `/tienda/{sesión}` | Instalación con OAuth, alta de la llave de pey, cobro rápido y lista de cobros |
 | `/admin/...` | Bloque del pedido en el admin (con el ID token de Shopify) y CSV de contabilidad |
 | `GET /estado`, `GET /estado.json` | Estado en vivo, sin datos de clientes |
 | `GET /privacidad` | Aviso de privacidad |
@@ -145,7 +166,7 @@ Ya Quedó se instala con el flujo OAuth de Shopify (authorization code grant):
 3. La tienda llega a su página de alta (`/tienda/<sesión>`, firmada, 1 hora): pega su propia API key de pey y el secreto de su webhook. Validamos la llave con una consulta de solo lectura a pey antes de guardarla en SSM, y nunca la volvemos a mostrar. Ahí mismo ve la URL de su webhook: `/webhooks/pey/<tienda>`.
 4. Al desinstalar (`app/uninstalled`) se borran de SSM el token de Shopify y las dos llaves de pey de esa tienda.
 
-Cada tienda cobra con su propia cuenta de pey; el dinero nunca pasa por nosotros.
+Cada tienda cobra con su propia llave de pey, y el dinero llega a la cuenta de esa llave. Nunca pasa por nosotros.
 
 **Límite de Shopify, dicho tal cual:** para instalarla en tiendas de otras organizaciones, Shopify pide distribución pública (revisión del App Store) y, para apps personalizadas creadas desde el 20-nov-2026, una lista de IPs permitidas. Mientras tanto se puede instalar en las tiendas de desarrollo de nuestra organización, que es como la probamos.
 
@@ -176,7 +197,7 @@ En el cobro rápido por WhatsApp, los dos primeros pasos cambian: la tienda escr
 
 1. El cliente elige "Paga desde la app de tu banco (CoDi)" en el checkout.
 2. Shopify manda `orders/create` a `/webhooks/shopify` (HMAC verificado). Si el método de pago es el nuestro, se crea un cobro CoDi en pey (`POST /codi/qr`) y su token firmado se guarda en el pedido.
-3. La extensión muestra el QR y, en el celular, un campo para recibir el cobro por push (`POST /codi/pn`).
+3. La extensión pide primero el celular, para mandar el cobro a la app del banco (`POST /codi/pn`), y debajo muestra el QR.
 4. pey manda `codi.qr.payment_received` o `codi.pn.payment_received` a `/webhooks/pey/<tienda>`. Se verifica con Standard Webhooks y se deduplica por `webhook-id`.
 5. Se concilia por ids y `externalMetadata` (nunca por el concepto) y se llama a `orderMarkAsPaid`, con la etiqueta `codi-pagado` y la clave de rastreo en la nota.
 6. Un barrido cada 5 minutos le pregunta a pey por pagos cuyo aviso no llegó (`GET /transaction/api-key`) y los procesa igual que un aviso. Después marca los cobros vencidos (pey no avisa cuando un cobro vence) y reintenta lo que Shopify no aceptó.
